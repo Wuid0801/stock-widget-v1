@@ -334,7 +334,7 @@ function renderMetrics() {
 async function pickPeer(code, name) {
   const say = (text) => { const el = document.getElementById('peerMsg'); if (el) el.textContent = text; };
   const have = state.watchlist.find((w) => w.symbol.split('.')[0] === code);
-  if (have) { await select(have.symbol); return; }
+  if (have) { await select(have.symbol); revealRow(have.symbol); return; }
   say(`${name} 추가하는 중…`);
   const prev = state.selected;
   const r = await api.search(code);

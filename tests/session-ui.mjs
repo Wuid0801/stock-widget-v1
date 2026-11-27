@@ -65,6 +65,7 @@ function harness(extra = []) {
     renderRank: () => {},
     loadEvents: async () => {}, // 갱신이 부르는 관심종목 일정 — 진짜는 extra 로
     loadDaumInfo: async () => {}, // 갱신이 부르는 관심종목 위험 상태 · 52주(다음 금융) — 진짜는 extra 로
+    revealRow: () => {}, // 목록 밖에서 고른 줄을 보이게 스크롤(watchlist.js) — 화면이 없는 하네스는 할 일이 없다, 진짜는 extra 로
     cssVar: (n) => n, // 0 · 값 없음의 색(plColor) — 화면이 없는 하네스에서는 변수 이름 그대로
   });
   const names = ['quoteSession', 'tradingState', 'isDomestic', 'isUs', 'isOverseas', 'pollingIsOpen', 'priceSessionOf',
@@ -3259,6 +3260,23 @@ await test('refresh button: a click during a running refresh spins until that re
   await c.refreshNow();
   assert.equal(polled, 1, '쉬지 않을 때는 바로 갱신한다');
   assert.ok(!cls.has('spin') && cls.has('rest'));
+});
+
+// 목록 밖(검색 · 순위 패널 · 동종 업종 · 키보드)에서 고른 줄이 화면 밖이면 보이게 스크롤 — 이미 보이면 움직이지 않게 nearest.
+// 관심종목 139개에서 검색으로 고른(이미 있던) 종목이 화면 밖이라 "추가가 안 된다"로 보였다(2026-11-27 사용자 제보).
+// 목록 줄을 누를 때는 부르지 않는다 — 누른 줄이 마우스 밑에서 빠지면 끌기 · ✕ 를 잘못 누른다(2026-11-05 사용자 결정).
+await test('revealRow scrolls a row chosen outside the list into view; a click on the list itself does not move it', () => {
+  const { c } = harness(['revealRow']);
+  const scrolled = [];
+  const rows = ['A', 'B', 'C'].map((sym) => ({ dataset: { symbol: sym }, scrollIntoView: (o) => scrolled.push([sym, o.block]) }));
+  c.document.querySelectorAll = (sel) => (sel === '#list .row' ? rows : []);
+  c.revealRow('B');
+  assert.deepEqual(scrolled, [['B', 'nearest']], '그 줄만, 이미 보이면 움직이지 않는 nearest');
+  c.revealRow('^KS11');
+  assert.equal(scrolled.length, 1, '목록에 없는 것(지수)은 그대로');
+  for (const name of ['addSymbol', 'pickRank', 'pickPeer', 'moveSelection']) assert.match(realFunction(name), /revealRow\(/, `${name} 는 고른 뒤 줄을 보인다`);
+  assert.match(source, /select\(it\.symbol\)\.then\(\(\) => revealRow\(it\.symbol\)\)/, '검색에서 이미 있는 종목을 고를 때');
+  assert.doesNotMatch(realFunction('listRow'), /revealRow/, '목록 줄 누르기는 움직이지 않는다');
 });
 
 await test('addSymbol: repeated clicks while the lookup is pending add the symbol once', async () => {

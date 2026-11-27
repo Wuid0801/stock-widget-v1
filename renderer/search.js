@@ -71,7 +71,7 @@ function renderSearchItems(items, popular = false) {
     el.setAttribute('role', 'button');
     el.innerHTML = `${popular ? `<span class="rk">${index + 1}</span>` : ''}<span class="hname">${esc(it.name)}</span>`
       + `<span class="hmeta">${esc(it.symbol.split('.')[0])} · ${esc(market)}${dup ? ' · 추가됨' : ''}</span>`;
-    el.onclick = dup ? () => { closeSearch(); return select(it.symbol).catch(console.error); } : () => addSymbol(it);
+    el.onclick = dup ? () => { closeSearch(); return select(it.symbol).then(() => revealRow(it.symbol)).catch(console.error); } : () => addSymbol(it);
     el.onkeydown = (event) => {
       if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); el.click(); }
     };

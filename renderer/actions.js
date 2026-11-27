@@ -171,6 +171,7 @@ async function addSymbol(item) {
     closeSearch();
     renderList();
     await select(item.symbol);
+    revealRow(item.symbol); // 새 줄은 맨 아래 — 목록이 길면 화면 밖이다
   } finally {
     adding.delete(item.symbol); // 실패해도 풀어야 다시 누를 수 있다
   }
@@ -186,10 +187,7 @@ function moveSelection(step) {
   const cur = list.findIndex((i) => i.symbol === state.selected);
   // 지수를 보고 있으면(목록에 없음) ↓ 는 첫 줄, ↑ 는 마지막 줄
   const next = cur < 0 ? list[step > 0 ? 0 : list.length - 1] : list[(cur + step + list.length) % list.length];
-  select(next.symbol).then(() => {
-    const row = document.querySelector('#list .row.on');
-    if (row) row.scrollIntoView({ block: 'nearest' });
-  });
+  select(next.symbol).then(() => revealRow(next.symbol));
 }
 
 document.addEventListener('keydown', (e) => {

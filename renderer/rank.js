@@ -469,6 +469,7 @@ async function pickRank(it) {
   if (state.watchlist.some((w) => w.symbol === it.symbol)) {
     closeRank();
     await select(it.symbol);
+    revealRow(it.symbol);
     return;
   }
   // 같은 줄을 또 눌렀다 — 먼저 누른 것이 넣는 중이다. addSymbol 이 바로 돌아와 아래에서 "추가하지 못했습니다"로 적었다.

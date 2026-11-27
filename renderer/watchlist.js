@@ -181,6 +181,14 @@ function renderList() {
   });
 }
 
+// 목록 밖(검색 · 순위 패널 · 동종 업종 · 키보드)에서 고른 종목의 줄이 화면 밖이면 보이게 스크롤한다 — 이미 보이면 움직이지 않는다
+// (nearest). 관심종목이 많으면(2026-11-27 139개) 검색에서 이미 있는 종목을 골라도 강조된 줄이 화면 밖이라 "추가가 안 된다"로 보였다
+// (사용자 제보). 목록 줄을 누를 때는 부르지 않는다 — 누른 줄이 마우스 밑에서 빠지면 끌기 · ✕ 를 잘못 누른다(2026-11-05 사용자 결정).
+function revealRow(symbol) {
+  const row = [...document.querySelectorAll('#list .row')].find((r) => r.dataset.symbol === symbol);
+  if (row) row.scrollIntoView({ block: 'nearest' });
+}
+
 // 줄이 드는 묶음의 이름(구분선 글자) — 묶어 보기(state.listGroup)가 'kr' · 'us' 면 국내 / 미국, 'sector' 면 업종(sectors — 아직
 // 못 받았거나 업종이 없는 ETF 는 '기타').
 function listGroupOf(item) {
