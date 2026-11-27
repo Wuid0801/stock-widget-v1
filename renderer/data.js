@@ -753,6 +753,8 @@ async function loadChart() {
 async function refreshAll() {
   if (busy) return;
   busy = true;
+  let done;
+  busyDone = new Promise((r) => { done = r; });
   dailyRound++; // 일봉 실패를 차례 단위로 센다(dailyFor)
   try {
     const indexNow = await loadIndices();
@@ -788,6 +790,7 @@ async function refreshAll() {
   } finally {
     busy = false;
     lastRefreshAt = Date.now(); // 실패로 끝나도 센다 — 실패할 때 더 두드리지 않게
+    done();
   }
 }
 

@@ -3237,6 +3237,30 @@ await test('real refresh failure releases busy and pollTick schedules recovery',
   assert.equal(timers[0].delay, 30000);
 });
 
+// ↻ 를 자동 갱신이 도는 중에 누르면 그 갱신이 끝날 때까지 돌다가 쉰다 — 갱신을 하나 더 돌리지 않는다. 예전엔 아무 표시 없이
+// 무시해 "↻ 가 안 눌린다"로 보였다(2026-11-27 사용자 제보). 쉬지 않을 때는 예전처럼 바로 갱신한다.
+await test('refresh button: a click during a running refresh spins until that refresh ends, without starting another', async () => {
+  const { c, run } = harness(['refreshNow', 'restRefresh']);
+  run(source.match(/^const REFRESH_REST = .*$/m)[0]);
+  run(source.match(/^let restTimer = .*$/m)[0]);
+  const cls = new Set();
+  c.document.getElementById('refresh').classList = { add: (k) => cls.add(k), remove: (k) => cls.delete(k) };
+  let polled = 0;
+  c.pollTick = async () => { polled++; };
+  run('busy = true; busyDone = new Promise((r) => { globalThis.release_ = r; });');
+  const p = c.refreshNow();
+  assert.ok(cls.has('spin') && !cls.has('rest'), '누르자마자 돈다');
+  run('busy = false; release_();');
+  await p;
+  assert.ok(!cls.has('spin') && cls.has('rest'), '그 갱신이 끝나면 멈추고 쉰다');
+  assert.equal(polled, 0, '갱신을 하나 더 돌리지 않는다');
+  cls.clear();
+  run('lastRefreshAt = 0;');
+  await c.refreshNow();
+  assert.equal(polled, 1, '쉬지 않을 때는 바로 갱신한다');
+  assert.ok(!cls.has('spin') && cls.has('rest'));
+});
+
 await test('addSymbol: repeated clicks while the lookup is pending add the symbol once', async () => {
   const { c, run } = harness(['addSymbol']);
   run(source.match(/^const adding = .*$/m)[0]);

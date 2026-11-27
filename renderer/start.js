@@ -34,11 +34,19 @@ function restRefresh(ms) {
 }
 
 async function refreshNow() {
-  if (busy) return; // 갱신이 도는 중(자동 갱신이면 곧 끝난다)
+  const b = document.getElementById('refresh');
+  // 자동 갱신이 도는 중 — 예전엔 아무 표시 없이 무시해 "↻ 가 안 눌린다"로 보였다(2026-11-27 사용자 제보: 한 번 도는 데 지수 21개
+  // 일봉까지 차례로 받아 몇 초, 느린 망에서는 수십 초). 그 갱신이 지금 값을 받는 중이라 하나 더 돌리지 않고, 끝날 때까지 돌다가 쉰다.
+  if (busy) {
+    b.classList.add('spin');
+    await busyDone;
+    b.classList.remove('spin');
+    restRefresh(REFRESH_REST);
+    return;
+  }
   const wait = REFRESH_REST - (Date.now() - lastRefreshAt);
   if (wait > 0) { restRefresh(wait); return; }
 
-  const b = document.getElementById('refresh');
   b.classList.add('spin');
   try {
     await pollTick();

@@ -257,6 +257,7 @@ const LIST_SORTS = {
 };
 let chart = null;
 let busy = false;
+let busyDone = Promise.resolve(); // 도는 갱신(refreshAll)이 끝나면 풀린다 — 그사이 누른 ↻ 가 기다린다(refreshNow)
 let lastRefreshAt = 0; // 마지막 갱신이 끝난 시각 — ↻ 연타 제한에 쓴다
 let chartSeq = 0; // 차트 요청 순번 — 응답이 역순으로 도착해도 마지막 것만 반영
 let drawnKey = null; // 지금 그려진 차트의 '종목|기간'. 없으면 null
