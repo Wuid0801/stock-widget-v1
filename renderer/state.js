@@ -243,6 +243,9 @@ function indexLive(n) {
 }
 
 let state = { watchlist: [], selected: null, timeframe: '1D' };
+// 저장된 설정을 읽어 다듬은 뒤에야 true(init) — 그 전에 save() 하면 빈 관심종목이 저장된 설정을 덮는다. 버튼 · 숫자 키는 읽기 전부터 살아
+// 있고, 설정을 못 읽으면(config.json 을 백신 · OneDrive 가 잡고 있을 때 등) init 이 거기서 멈춰 계속 빈 채다(2026-11-27 점검)
+let stateLoaded = false;
 const quotes = {}; // symbol -> { price, prevClose, rsi } | { error }
 let dragFrom = null; // 순서 변경 드래그 중인 행 인덱스
 let listGroupShown = null; // 목록을 마지막으로 새로 만들 때의 묶기(state.listGroup) — 바뀌면 구분선 때문에 줄을 다시 만든다(renderList)

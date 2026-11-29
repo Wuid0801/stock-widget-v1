@@ -239,6 +239,7 @@ async function refreshNow() {
   applyOpacity(state.opacity);
   state.selected = validSelection(state.selected, state.watchlist); // 지수를 보던 중이면 그대로
   state.timeframe = validTimeframe(state.timeframe);
+  stateLoaded = true; // 이제부터 save() 가 저장한다(state.js)
 
   document.getElementById('chartMode').onclick = async () => {
     state.chartMode = state.chartMode === 'candle' ? 'line' : 'candle';

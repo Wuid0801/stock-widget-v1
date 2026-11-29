@@ -1,7 +1,7 @@
 // renderer/actions.js — 조작 — 종목 고르기 · 추가 · 삭제 · 되돌리기 · 키보드 · 접기.
 
 // --- 조작 -----------------------------------------------------------------------
-const save = () => api.setState({
+const save = () => stateLoaded && api.setState({
   watchlist: state.watchlist,
   selected: state.selected,
   timeframe: state.timeframe,

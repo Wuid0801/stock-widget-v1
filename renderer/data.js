@@ -24,8 +24,10 @@ async function dailyFor(symbol, ttl) {
 
   const r = await api.fetchChart({ symbol, ...DAILY });
   if (!r.ok) {
-    dailyFailRound = dailyRound;
+    // 캐시가 없는 종목의 실패는 "야후가 막혔다" 가 아니다 — 늘 실패하는 종목(상장 폐지 · CNN 공포 · 탐욕이 막힌 날) 하나가 차례마다
+    // 그 뒤 종목들의 만료된 일봉을 모두 낡은 채로 두었다(2026-11-27 점검). 그 종목만 오류다.
     if (!cached) return { error: r.error };
+    dailyFailRound = dailyRound;
     cached.retryAt = Date.now() + DAILY_RETRY;
     return { ...cached, stale: true };
   }

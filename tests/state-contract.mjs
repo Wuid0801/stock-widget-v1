@@ -15,8 +15,8 @@ const main = fs.readFileSync(new URL('../main.js', import.meta.url), 'utf8');
 let fails = 0;
 const check = (t, c, x = '') => { if (!c) fails++; console.log(`${c ? 'OK  ' : 'FAIL'} ${t}${x ? '  ' + x : ''}`); };
 
-// save() 가 api.setState 로 보내는 키
-const saveStart = renderer.indexOf('const save = () => api.setState({');
+// save() 가 api.setState 로 보내는 키 — 저장된 설정을 읽기 전(stateLoaded 가 아니면)에는 보내지 않는다(2026-11-27)
+const saveStart = renderer.indexOf('const save = () => stateLoaded && api.setState({');
 const saveEnd = renderer.indexOf('});', saveStart);
 check('렌더러에서 save() 를 찾았다', saveStart >= 0 && saveEnd > saveStart);
 

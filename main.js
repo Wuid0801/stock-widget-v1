@@ -279,7 +279,8 @@ function cleanBackup(raw) {
   const out = {};
   if (Array.isArray(s.watchlist)) {
     const seen = new Set();
-    out.watchlist = s.watchlist.filter((i) => isPlain(i) && SYMBOL_RE.test(String(i.symbol ?? '')) && typeof i.name === 'string'
+    // 기호는 글자만 — String() 으로 바꿔 보면 숫자 5930 도 통과해 숫자로 저장되고, 렌더러가 갱신마다 symbol.split 에서 멈췄다(2026-11-27 점검)
+    out.watchlist = s.watchlist.filter((i) => isPlain(i) && typeof i.symbol === 'string' && SYMBOL_RE.test(i.symbol) && typeof i.name === 'string'
       && !seen.has(i.symbol) && seen.add(i.symbol)).slice(0, 200).map((i) => ({ symbol: i.symbol, name: i.name.slice(0, 100),
         ...(Number.isFinite(i.addedAt) && i.addedAt > 0 ? { addedAt: i.addedAt } : {}) })); // addedAt — 넣은 때(정렬 '최근 추가순')
   }

@@ -74,7 +74,8 @@ const file = (name, body) => { const f = path.join(dir, name); fs.writeFileSync(
 {
   const incoming = { app: 'stock-widget', version: 1, state: {
     watchlist: [{ symbol: '000660.KS', name: 'SK하이닉스' }, { symbol: '../bad', name: 'x' }, { symbol: 'NVDA', name: '엔비디아', addedAt: 1760000000000, extra: 1 },
-      { symbol: 'NVDA', name: '두 번' }, { name: '기호 없음' }, { symbol: 'TSLA', name: '테슬라', addedAt: '어제' }],
+      { symbol: 'NVDA', name: '두 번' }, { name: '기호 없음' }, { symbol: 'TSLA', name: '테슬라', addedAt: '어제' },
+      { symbol: 5930, name: '숫자 기호' }, { symbol: ['AAPL'], name: '배열 기호' }], // 글자가 아닌 기호 — 숫자로 저장되면 렌더러가 갱신마다 멈췄다(2026-11-27)
     holdings: { '000660.KS': { qty: 2, avg: 1600000 }, NVDA: { qty: 0, avg: 100 }, AAPL: { qty: '5', avg: 1 } },
     alerts: { enabled: 'yes', targets: { '000660.KS': { up: 1800000, down: -5 }, BAD$: { up: 1 } } },
     theme: 'purple', opacity: 74, chartMode: 'line', plainChart: true, indicators: { bb: true, vp: 'no' }, extHours: false, candleVenue: 'krx',
@@ -94,7 +95,7 @@ const file = (name, body) => { const f = path.join(dir, name); fs.writeFileSync(
     && box[1].cancelId === 1 && /관심종목 3개 · 보유 1개 · 목표가 1개/.test(box[1].detail) && box[1].detail.includes(r.before), box[1].detail);
   check('직전 설정은 같은 폴더에 따로 저장', path.dirname(r.before) === dir && /stock-widget-before-import-\d{4}-\d{2}-\d{2}-\d{6}\.json$/.test(r.before)
     && same(JSON.parse(fs.readFileSync(r.before, 'utf8')).state.holdings, before.holdings), r.before);
-  check('모양이 틀린 줄은 버린다(잘못된 기호 · 겹친 기호 · 기호 없음)',
+  check('모양이 틀린 줄은 버린다(잘못된 기호 · 겹친 기호 · 기호 없음 · 글자가 아닌 기호)',
     same(data.watchlist, [{ symbol: '000660.KS', name: 'SK하이닉스' }, { symbol: 'NVDA', name: '엔비디아', addedAt: 1760000000000 },
       { symbol: 'TSLA', name: '테슬라' }]), // 넣은 때(addedAt, 정렬 '최근 추가순')는 숫자일 때만 살리고 모르는 칸은 버린다
     JSON.stringify(data.watchlist));

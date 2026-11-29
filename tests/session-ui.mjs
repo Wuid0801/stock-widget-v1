@@ -3279,6 +3279,41 @@ await test('revealRow scrolls a row chosen outside the list into view; a click o
   assert.doesNotMatch(realFunction('listRow'), /revealRow/, '목록 줄 누르기는 움직이지 않는다');
 });
 
+// 늘 실패하는 종목(캐시 없음 — 상장 폐지 · CNN 이 막힌 날의 공포 · 탐욕) 하나가 같은 차례 뒤 종목들의 만료된 일봉을 낡은 채로 두지
+// 않는다. 캐시가 있던 종목이 실패할 때만(야후가 막혔다) 그 차례의 나머지를 쉰다(2026-11-27 점검).
+await test('dailyFor: a symbol that never loads does not freeze the other symbols in the same round', async () => {
+  const { c, run } = harness(['dailyFor']);
+  const asked = [];
+  c.api.fetchChart = async ({ symbol }) => { asked.push(symbol); return symbol === 'BAD' ? { ok: false, error: '없음' } : { ok: true, price: 2, closes: [1, 2], times: [1, 2] }; };
+  run("dailyCache['OK'] = { at: 0, price: 1, closes: [1], times: [1] }; dailyRound = 1;");
+  assert.equal((await c.dailyFor('BAD', 60000)).error, '없음');
+  const ok = await c.dailyFor('OK', 60000);
+  assert.deepEqual(asked, ['BAD', 'OK'], '실패한 종목 뒤의 만료된 종목도 묻는다');
+  assert.equal(ok.price, 2);
+  run("dailyCache['OK'].at = 0; dailyCache['OTHER'] = { at: 0, price: 5, closes: [5], times: [1] };");
+  c.api.fetchChart = async ({ symbol }) => { asked.push(symbol); return { ok: false, error: '막힘' }; };
+  asked.length = 0;
+  const a = await c.dailyFor('OK', 60000);
+  const b = await c.dailyFor('OTHER', 60000);
+  assert.deepEqual(asked, ['OK'], '캐시가 있던 종목이 실패하면 같은 차례의 다음 종목은 묻지 않는다');
+  assert.ok(a.stale && b.stale && b.price === 5, '있던 값을 낡았다고 표시해 쓴다');
+});
+
+// 저장된 설정을 읽기 전에는 save() 가 아무것도 보내지 않는다 — 버튼 · 숫자 키는 읽기 전부터 살아 있어, 설정을 못 읽은 날(파일이 잠김)
+// 빈 관심종목이 저장된 것을 덮을 수 있었다(2026-11-27 점검). init 이 다듬은 뒤에 켠다.
+await test('save sends nothing until init has loaded the saved state', () => {
+  const { c, run } = harness([]);
+  const sent = [];
+  c.api.setState = (st) => { sent.push(st); return true; };
+  run(source.match(/^const save = [\s\S]*?\n\}\);/m)[0]);
+  run('stateLoaded = false; save();');
+  assert.equal(sent.length, 0, '읽기 전에는 보내지 않는다');
+  run('stateLoaded = true; save();');
+  assert.equal(sent.length, 1);
+  assert.deepEqual([...sent[0].watchlist].map((i) => i.symbol), ['005930.KS', '000660.KS']);
+  assert.match(source, /state\.timeframe = validTimeframe\(state\.timeframe\);\r?\n\s*stateLoaded = true;/, 'init 이 설정을 다듬은 뒤에 켠다');
+});
+
 await test('addSymbol: repeated clicks while the lookup is pending add the symbol once', async () => {
   const { c, run } = harness(['addSymbol']);
   run(source.match(/^const adding = .*$/m)[0]);
