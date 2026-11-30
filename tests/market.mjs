@@ -364,6 +364,10 @@ const futRow = (t, p, f, inst, corp, pension) => ({ date: `2026-10-30 ${t}:00`, 
   check('미국채: +10bp good · +19bp neutral · +20bp risk(5.10-4.90 은 0.1999…)', same([5.0, 5.09, 5.1].map((n) => v({ us10y: series(4.9, n) }, 'us10y')),
     ['good', 'neutral', 'risk']));
   check('미국채: 크게 내려도(-25bp) 위험은 아니다(상승만 위험) — 안정도 아니다', v({ us10y: series(4.9, 4.65) }, 'us10y') === 'neutral');
+  // 야후 금리 종가는 float32 값이다 — 4.235 가 4.235000133514404 로 와서 4.435 와의 차가 19.99998bp(보이는 값은 +20.0bp)
+  const f32 = Math.fround(4.235);
+  check('미국채: 야후 float32 잡음에도 보이는 +20.0bp 는 risk · +10.0bp 는 good', v({ us10y: series(f32, 4.435) }, 'us10y') === 'risk'
+    && v({ us10y: series(f32, 4.335) }, 'us10y') === 'good', `${f32} ${verdictOf({ us10y: series(f32, 4.435) }, 'us10y').detail}`);
   const sox = (now, n = 21) => ({ sox: { now, closes: [...Array.from({ length: 20 }, (_, i) => 100 + i), 119.5].slice(-n), dayPct: 0 } });
   check('SOX: 직전 20거래일 최고 돌파 good · 최저의 3% 이내 risk · 그사이 neutral', same([120, 103, 110].map((n) => v(sox(n), 'sox')),
     ['good', 'risk', 'neutral']));

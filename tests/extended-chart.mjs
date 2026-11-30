@@ -379,6 +379,19 @@ const krxPathOf = (u) => u.replace('https://api.stock.naver.com/chart/domestic/'
   r = await oneDay('000810.KS', false);
   check('수능일: 16:30 칸까지 묻고 그린다(16:40 시간외는 뺀다)', krxCalls[0]?.endsWith('endDateTime=202611191635')
     && same(r.times.map(hm), ['10:00', '16:20', '16:30']), `${krxCalls.join(' ')} ${JSON.stringify(r.times?.map(hm))}`);
+  // 다음 날 아침 지수 줄이 그날 종료 시각(15:30)을 알려 줘도 수능일의 16:30 은 그대로다 — 하나만 기억하던 때는 덮여 15:35 에서 잘렸다
+  NOW = kst('2026-11-20T08:30');
+  pollingBody = { datas: [{ itemCode: 'KOSPI', stockName: '코스피', closePrice: '5500.00', compareToPreviousClosePrice: '1.00',
+    fluctuationsRatio: '0.02', marketStatus: 'CLOSE', stockExchangeType: { startTime: '0900', endTime: '1530' } }] };
+  await handlers['quote:indices']({});
+  pollingBody = { datas: [] };
+  krxCalls.length = 0;
+  krxReply = (url) => (url.includes('/item/000815/day?') ? [{ localDate: '20261118' }, { localDate: '20261119' }]
+    : url.includes('/item/000815/minute?startDateTime=202611190000') ? [minute('2026-11-19T10:00', 100), minute('2026-11-19T16:30', 102, 5000)]
+    : []);
+  r = await oneDay('000815.KS', false);
+  check('수능일 다음 날 장 전: 앞 거래일(수능일)은 여전히 16:30 칸까지', krxCalls.some((u) => u.endsWith('startDateTime=202611190000&endDateTime=202611191635'))
+    && same(r.times.map(hm), ['10:00', '16:30']), `${krxCalls.join(' ')} ${JSON.stringify(r.times?.map(hm))}`);
 
   // 네이버가 실패하면 야후(20분 지연)로 — realtime 없이. 실패는 기억하지 않는다.
   krxCalls.length = 0; yahooCalls.length = 0;

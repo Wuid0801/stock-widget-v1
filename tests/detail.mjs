@@ -56,12 +56,14 @@ const fakeFetch = async (url, opt = {}) => {
   url = String(url);
   calls.push({ url, signal: !!opt.signal, referer: opt.headers && opt.headers.Referer });
   if (blocked.some((b) => url.includes(b))) throw new Error('막힌 요청');
+  if (holdWics && url.includes('/sector/wics/')) await holdWics; // 업종 시총 상위 응답을 붙잡아 둔다(10번 — 공시 요약이 기다리지 않는지)
   const body = route(url);
   if (body === undefined) return { ok: false, status: 404, json: async () => ({}), text: async () => '' };
   if (typeof body === 'string') return { ok: true, status: 200, text: async () => body };
   return { ok: true, status: 200, json: async () => JSON.parse(JSON.stringify(body)) };
 };
 
+let holdWics = null; // 이 약속이 풀릴 때까지 업종 시총 상위 응답을 늦춘다
 // 주주 구성은 6시간 기억한다 — 시계를 앞으로 돌려 본다
 let SHIFT = 0;
 const RealDate = Date;
@@ -499,7 +501,17 @@ const past = (date) => ({ kind: 'irPast', title: '잠정실적 공시', date });
   });
   const daumCalls = () => calls.filter((c) => c.url.includes('finance.daum.net') && !/trader|dart-filings/.test(c.url));
   calls.length = 0;
-  let d = await detail('005930.KS');
+  // 업종 시총 상위와 공시 요약은 서로 기다리지 않는다 — 업종 응답이 늦어도 공시 요약은 이미 묻는다(2026-11-27 점검: 차례로 기다려 다음 금융이
+  // 느린 날 지표 보기가 8초씩 세 번 걸렸다)
+  let release;
+  holdWics = new Promise((r) => { release = r; });
+  const pending = detail('005930.KS');
+  await new Promise((r) => setTimeout(r, 30));
+  check('업종 시총 상위 응답을 기다리는 동안 공시 요약을 이미 묻는다', daumCalls().some((c) => c.url.includes('/api/home/disclosure?id=')),
+    daumCalls().map((c) => c.url).join('\n'));
+  release();
+  holdWics = null;
+  let d = await pending;
   check('지표 — 다음 금융 여섯 곳 + 업종 시총 상위 + 공시 요약 둘, 모두 Referer · 시간 제한', daumCalls().length === 9
     && daumCalls().every((c) => c.signal && c.referer === 'https://finance.daum.net/'), daumCalls().map((c) => c.url).join('\n'));
   const dm = d.daum || {};

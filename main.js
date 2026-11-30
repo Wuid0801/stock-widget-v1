@@ -8,6 +8,7 @@ const path = require('path');
 const Store = require('electron-store');
 const { normalizeQuote, normalizeWorldQuote, confirmedRegularClose, overFromClose,
   dailyRegularClose, koreaDate, numberOrNull } = require('./quote-session.cjs');
+const { monthsBack } = require('./indicators.js'); // 수급 이력의 n 달 앞 — 렌더러(flow.js)와 같은 날짜 규칙
 
 // Only confirmed same-day regular closes. An after-market startup has none of
 // its own, so it asks the daily chart once; retries are spaced by CLOSE_RETRY
@@ -897,7 +898,7 @@ ipcMain.handle('stock:flowHistory', async (_e, symbol, months) => {
       const oldest = rows.length ? rows[rows.length - 1].date : null;
       if (!cut && rows.length) { // 가장 새 날에서 months 개월 앞 — 렌더러가 자르는 기준(flowData)과 같다
         const d = rows[0].date;
-        cut = new Date(Date.UTC(+d.slice(0, 4), d.slice(4, 6) - 1 - months, +d.slice(6))).toISOString().slice(0, 10).replace(/-/g, '');
+        cut = new Date(monthsBack(Date.UTC(+d.slice(0, 4), d.slice(4, 6) - 1, +d.slice(6)), months)).toISOString().slice(0, 10).replace(/-/g, '');
       }
       if (rows.length < STOCK_FLOW_PAGE || !oldest || oldest <= cut || (before && oldest >= before)) break;
       before = oldest;
@@ -1313,9 +1314,13 @@ async function daumDetail(code) {
   ]);
   const q = await quote;
   const wics = /^G\d{6}$/.test(String(q?.wicsSectorCode ?? '')) ? q.wicsSectorCode : null;
-  const top = wics ? await daumCached(`${DAUM_API}/sector/wics/${wics}/stocks?fieldName=marketCap&order=desc&perPage=5&pagination=true`, 10 * 60000) : null;
+  // 업종 상위(시세의 업종 코드가 있어야 묻는다)와 공시 요약(이미 받은 목록만 쓴다)은 서로 기다릴 일이 없다 — 차례로 기다리면 다음 금융이
+  // 느린 날 지표 보기가 8초씩 세 번(24초) 걸렸다(2026-11-27 점검)
+  const [top, notices] = await Promise.all([
+    wics ? daumCached(`${DAUM_API}/sector/wics/${wics}/stocks?fieldName=marketCap&order=desc&perPage=5&pagination=true`, 10 * 60000) : null,
+    daumNotices(dis)]);
   return { company: daumCompany(q, corp), sector: daumSector(q, top), estimate: daumEstimate(cons), finance: daumFinance(fin),
-    news: daumNews(news), notices: await daumNotices(dis), volRatio: q ? finiteOr(q.prevAccTradeVolumeChangeRate) : null };
+    news: daumNews(news), notices, volRatio: q ? finiteOr(q.prevAccTradeVolumeChangeRate) : null };
 }
 
 async function krDetail(code) {
@@ -1799,6 +1804,10 @@ const EXT_FILL_MAX = 12 * 3600000; // 이보다 긴 빈 칸은 하루를 넘는�
 const EXT_WINDOWS = [['pre', '0800', '0850'], ['after', '1530', '2000']];
 const EXT_TTL = 30000;
 const naverMinutes = new Map(); // '시장/코드|YYYYMMDD|창' → { at, bars, done }
+// 날짜별 분봉 기억(naverMinutes · naverRegularBars)의 칸 수 상한 — 지난 날은 바뀌지 않아 끝난 것으로 기억하는데 지우는 곳이 없어,
+// 위젯을 며칠 켜 두면 본 종목 × 날짜만큼 쌓였다(2026-11-27 점검). 넘으면 먼저 넣은 것부터 지운다 — 다시 필요하면 다시 묻는다.
+const MINUTE_KEEP = 600;
+const keepRecent = (m) => { for (const k of m.keys()) { if (m.size <= MINUTE_KEEP) break; m.delete(k); } };
 const kstClock = (ms) => new Date(ms + 9 * 3600000).toISOString().slice(11, 16).replace(':', '');
 
 // 시각순으로 오는 봉 b 를 칸 목록 out 에 넣는다 — 앞 봉과 같은 칸(시각 · 시간외 여부)이면 종가 · 고 · 저 · 거래량을 이어
@@ -1842,6 +1851,7 @@ async function naverWindow(code, day, [name, from, to], now, venue = 'NXT/') {
     + `?startDateTime=${day}${from}&endDateTime=${day}${to}`);
   const bars = bucket5m(Array.isArray(rows) ? rows : [], name);
   naverMinutes.set(key, { at: now, bars, done: day < kstDay(now) || kstClock(now) >= to });
+  keepRecent(naverMinutes);
   return bars;
 }
 
@@ -1870,7 +1880,7 @@ async function withNaverExtended(code, series, now, week = false) {
   const window = async (day, w) => {
     const bars = await naverWindow(code, day, w, now);
     if (bars.length || w[0] !== 'after') return bars;
-    return naverWindow(code, day, ['after', plusMin(krxEnd.day === day ? krxEnd.end : '1530', 5), w[2]], now, '');
+    return naverWindow(code, day, ['after', plusMin(krxEndOf(day), 5), w[2]], now, '');
   };
   const dayBars = async (day) => (await Promise.all(EXT_WINDOWS
     .filter(([, from]) => day < today || clock >= from)
@@ -1917,7 +1927,11 @@ const krPath = (symbol) => {
   const m = KR_RE.exec(symbol);
   return m ? `item/${m[1]}` : KR_INDEX_PATH[symbol] || null;
 };
-let krxEnd = { day: null, end: '1530' }; // 그날 정규장 종료 시각 'HHMM'. 모르는 날은 15:30
+// 날마다의 정규장 종료 시각 'HHMM'. 모르는 날은 15:30. 하나만 두면 다음 날 아침 지수 줄이 덮어써, 수능일 다음 날 본
+// 그날 1W · 앞 거래일 봉이 15:35 에서 잘렸다(2026-11-27 점검).
+// shortcut: 앱을 켜 둔 동안 지수 줄이 알려 준 날만 안다(껐다 켜면 지난 수능일은 15:35 에서 잘린다), 지난 날의 종료 시각을 줄 곳을 찾으면 그때
+const krxEnds = new Map();
+const krxEndOf = (day) => krxEnds.get(day) || '1530';
 const naverRegularBars = new Map(); // '경로|YYYYMMDD' → { at, bars, done }
 // 진행 중인 오늘 봉은 10초만 쓴다 — 렌더러 차트 캐시(1D 30초) 위에 30초를 더 겹치면 최대 1분 늦었다. 한 갱신에서
 // 1D · 1W · 시간외가 같은 날을 겹쳐 묻는 것만 막는다.
@@ -1932,7 +1946,7 @@ const plusMin = (hhmm, m) => {
 // 지수 줄이 갱신마다 먼저 받으므로 차트보다 앞선다.
 function noteKrxEnd(ds) {
   const end = ds.map((d) => d?.stockExchangeType?.endTime).find((t) => /^\d{4}$/.test(t || ''));
-  if (end) krxEnd = { day: kstDay(Date.now()), end };
+  if (end) krxEnds.set(kstDay(Date.now()), end);
 }
 
 // 그날 정규장 5분봉. 지난 날과 끝난 오늘(종료 칸 + 5분 뒤)은 기억하고, 진행 중이면 10초만 쓴다. 실패는 기억하지 않는다.
@@ -1941,7 +1955,7 @@ async function naverRegular(path, day, now) {
   const hit = naverRegularBars.get(key);
   if (hit && (hit.done || now - hit.at < REGULAR_TTL)) return hit.bars;
   const hours = KR_HOURS[path];
-  const cut = plusMin(hours ? hours[1] : krxEnd.day === day ? krxEnd.end : '1530', 5); // 이 시각 앞까지가 정규장
+  const cut = plusMin(hours ? hours[1] : krxEndOf(day), 5); // 이 시각 앞까지가 정규장
   const rows = await naverJson(`https://api.stock.naver.com/chart/domestic/${path}/minute`
     + `?startDateTime=${day}0000&endDateTime=${day}${cut}`);
   const bars = bucket5m((Array.isArray(rows) ? rows : []).filter((r) => {
@@ -1949,6 +1963,7 @@ async function naverRegular(path, day, now) {
     return hm < cut && (!hours || hm >= hours[0]);
   }), null);
   naverRegularBars.set(key, { at: now, bars, done: day < kstDay(now) || kstClock(now) >= plusMin(cut, 5) });
+  keepRecent(naverRegularBars);
   return bars;
 }
 

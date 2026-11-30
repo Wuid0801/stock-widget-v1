@@ -12,6 +12,7 @@ import { createRequire } from 'node:module';
 
 const src = fs.readFileSync(new URL('../main.js', import.meta.url), 'utf8');
 const quoteSession = createRequire(import.meta.url)('../quote-session.cjs');
+const indicators = createRequire(import.meta.url)('../indicators.js'); // 수급 이력의 n 달 앞(monthsBack)
 
 export function loadMain({ globals = {}, electron = {}, store = class { get() {} set() {} }, platform = 'test' } = {}) {
   const handlers = {};
@@ -22,7 +23,7 @@ export function loadMain({ globals = {}, electron = {}, store = class { get() {}
     net: { fetch: globals.fetch || fetch },
     ...electron,
   };
-  const modules = { electron: fake, 'electron-store': store, fs, path, './quote-session.cjs': quoteSession };
+  const modules = { electron: fake, 'electron-store': store, fs, path, './quote-session.cjs': quoteSession, './indicators.js': indicators };
   const require = (m) => {
     if (!(m in modules)) throw new Error(`main.js 가 예상하지 못한 모듈을 부른다: ${m}`);
     return modules[m];

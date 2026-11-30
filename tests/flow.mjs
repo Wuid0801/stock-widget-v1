@@ -223,6 +223,10 @@ const tests = [
     assert.match(of('10d').note, /네이버/);
     assert.equal(app.data({ kind: 'daily', key: 'SPOT' }, history).labels.length, 7, '기간이 없으면 10일처럼');
     assert.deepEqual(plain(app.data({ kind: 'daily', key: 'FUTFLOW', range: '1Y' }, history).datasets[0].data), [9]);
+    // 3/31 의 한 달 앞은 2/28 — 날짜를 그대로 빼던 때는 2/31 이 3/3 으로 넘쳐 3/2 · 3/3 이 빠졌다
+    const march = { ok: true, errors: {}, spotFlows: [['20260227', 1], ['20260302', 2], ['20260303', 3], ['20260331', 4]]
+      .map(([date, foreign]) => ({ date, foreign, final: true })) };
+    assert.deepEqual(plain(app.data({ kind: 'daily', key: 'SPOT', range: '1M' }, march).labels), ['03/02', '03/03', '03/31']);
   }],
   ['기간 버튼 — 1M 이상은 긴 이력을 고를 때만 받고, 10일은 지표 화면의 값을 그대로 쓴다', async () => {
     const app = harness();

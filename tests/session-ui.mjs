@@ -197,6 +197,10 @@ await test('loadQuote carries metadata, zero close delta, timestamp, and delayed
   assert.equal(q.fetchedAt, NOW);
   assert.equal(q.live, true);
   assert.equal(q.daily.closes.at(-1), 102);
+  // 장 뒤 시간외 가격(105)은 현재가일 뿐 — 일봉 끝(RSI · 이동평균)은 오늘 정규장 종가(102)다
+  await c.loadQuote({symbol:'005930.KS'}, {...live, price:105});
+  assert.equal(run("quotes['005930.KS'].price"), 105);
+  assert.equal(run("quotes['005930.KS'].daily.closes.at(-1)"), 102, 'after-hours price is not the daily close');
   await c.loadQuote({symbol:'000660.KS'}, {price:105,prevClose:100,open:false,session:'after'});
   assert.equal(run("quotes['000660.KS'].isTrading"), true);
   assert.equal(run("quotes['000660.KS'].priceSession"), 'after');
@@ -425,7 +429,10 @@ await test('US live quote: price from Naver; Yahoo daily untouched and cached br
   assert.equal(q.live, true);
   // 프리 · 애프터 가격을 정규장 봉에 넣지 않는다. 한국 날짜로 오늘 봉을 덧붙이지도 않는다.
   assert.equal(JSON.stringify(q.daily.closes), '[128.4,127.57]');
-  assert.equal(ttls.at(-1), 60000, 'Yahoo US daily is not delayed, so it keeps the RSI current');
+  // 프리 · 애프터에는 야후 미국 일봉(정규장 봉)이 바뀌지 않아 길게 둔다 — 정규장이 열린 동안만 1분(2026-11-27 점검)
+  assert.equal(ttls.at(-1), run('DAILY_TTL'), 'pre-market: the regular daily bars do not move');
+  await c.loadQuote({ symbol: 'SOXL' }, { ...live, open: true, session: 'regular', priceSession: 'regular' });
+  assert.equal(ttls.at(-1), 60000, 'Yahoo US daily is not delayed, so it keeps the RSI current while the regular session is open');
   await c.loadQuote({ symbol: '005930.KS' }, { ...live, price: 250000, prevClose: 249000, tradedAt: '2026-09-10T18:29:00+09:00' });
   assert.equal(ttls.at(-1), run('DAILY_TTL'), 'domestic live keeps the long cache');
   // 미국 지수 · 환율(지수 줄)도 일봉을 건드리지 않는다. 캐시는 길게 — 세 개를 1분마다 5년치씩 받지 않는다.
@@ -1431,7 +1438,11 @@ await test('indicators: period badge adds the excess return over the index, with
   run('renderPeriod(100, 101);');
   assert.equal(el().innerHTML, '1M +1.00%', '끄면 예전 그대로');
   assert.equal(el().title, '');
-  run("state.timeframe = '1D'; renderPeriod(100, 101, { name: '코스피', pct: 1 });");
+  // 금리(%)는 bp — 음수인 장단기 금리차(-0.50 → -0.40)도 오르면 + · 빨강이다(예전에는 -20.00% · 파랑)
+  run("state.selected = '^T10Y2Y'; renderPeriod(-0.5, -0.4);");
+  assert.equal(el().innerHTML, '1M +10.0bp', el().innerHTML);
+  assert.equal(el().style.color, '#e24b4a');
+  run("state.selected = '005930.KS'; state.timeframe = '1D'; renderPeriod(100, 101, { name: '코스피', pct: 1 });");
   assert.equal(el().hidden, true, '1D 는 기간 배지가 없다');
 });
 
@@ -2878,6 +2889,11 @@ await test('candle basis: drawChart draws candles, the price axis and the toolti
   cfg = configs.at(-1);
   assert.equal(JSON.stringify(cfg.options.plugins.candle), '{}', '라인이면 캔들이 없다');
   assert.equal(cfg.options.plugins.tooltip.callbacks.label({ datasetIndex: 0, dataIndex: 1, parsed: { y: 113 } }), '113');
+
+  // 하루 값 하나뿐인 지표(공포 · 탐욕 — 시 · 고 · 저 · 종가가 같다)는 캔들로 두어도 선이다. 캔들이면 납작한 가로줄만 남는다
+  run(`state.chartMode = 'candle';
+    drawChart({ closes: [40, 55], times: [1, 2], up: true, volumes: [0, 0], opens: [40, 55], highs: [40, 55], lows: [40, 55] });`);
+  assert.equal(JSON.stringify(configs.at(-1).options.plugins.candle), '{}', 'one value a day draws a line');
 });
 
 await test('candle basis: the 통합 / KRX switch shows only for a domestic stock drawn as daily candles, its text the basis in use', () => {
@@ -4692,6 +4708,22 @@ await test('a cached price shown because Yahoo failed says so, with the time it 
   assert.ok(!q2.stale, 'a live price is fresh even if the daily series is old');
   d.c.renderUpdated();
   assert.doesNotMatch(header.innerHTML, /갱신 실패/);
+});
+
+// 미국 종목은 정규장이 열려 있으면 실시간(네이버)이 있어도 일봉을 1분마다 다시 받는다 — 30분 캐시면 RSI · 이동평균이
+// 장중 30분 묵었다(2026-11-27 점검). 닫혀 있으면 30분 그대로다.
+await test('US daily bars refetch every minute only while the US session is open', async () => {
+  let open = false;
+  const d = dailyRun({ yahoo: () => daily(200), live: () => ({ AAPL: { price: 201, prevClose: 200, open,
+    session: open ? 'regular' : 'closed', priceSession: open ? 'regular' : 'closed', isTrading: open, source: 'Naver' } }) });
+  d.run("state.watchlist = [{symbol:'AAPL',name:'애플'}];");
+  await d.refresh();
+  const aapl = () => d.calls.filter((s) => s === 'AAPL').length;
+  assert.equal(aapl(), 1);
+  d.at(120); await d.refresh();
+  assert.equal(aapl(), 1, '닫혀 있으면 2분 뒤에도 다시 받지 않는다');
+  open = true; d.at(240); await d.refresh();
+  assert.equal(aapl(), 2, '열려 있으면 1분이 지나면 다시 받는다');
 });
 
 // 삭제 · 되돌리기 · 추가를 실제 함수로 돌린다. 네트워크(시세 · 차트)는 테스트가 막아 두고 푼다.

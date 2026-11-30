@@ -56,13 +56,14 @@ async function dailyFor(symbol, ttl) {
 async function loadQuote(item, live) {
   // 실시간 가격이 따로 오면 일봉은 오래 캐시해도 된다.
   // 실시간이 없으면(폴백) 일봉의 가격을 그대로 쓰므로 짧게만 캐시한다.
-  // 미국 종목은 실시간이 있어도 짧게 둔다 — 야후 미국 일봉은 늦지 않아 RSI 를 그대로 맞춰 주고,
-  // 아래에서 일봉을 건드리지 않는다. 미국 지수 · 환율도 일봉을 건드리지 않지만 캐시는 길게 둔다 —
+  // 미국 종목은 정규장이 열려 있으면 실시간이 있어도 짧게 둔다 — 야후 미국 일봉은 늦지 않아 RSI 를 그대로 맞춰 주고,
+  // 아래에서 일봉을 건드리지 않는다. 닫혀 있으면 길게 — 바뀌지 않는 5년치(약 80KB)를 한국 장중 30초 갱신마다 1분 꼴로 다시 받아
+  // 미국 종목 하나에 하루 수십 MB 였다(2026-11-27 점검). 미국 지수 · 환율도 일봉을 건드리지 않지만 캐시는 길게 둔다 —
   // 세 개를 1분마다 5년치씩(약 80KB) 받기에는 지수 RSI 가 몇 분 늦는 것이 낫다.
   // 실시간이 없는 지수 항목(달러 인덱스 · 금 · 구리는 늘, 나머지는 네이버 실패 때)은 5분 — 1분이면 지표 화면을 열지 않아도
   // 셋이 1분마다 5년치를 받았고, 네이버가 막히면 지수 전부가 그랬다.
   const overseas = isOverseas(item.symbol);
-  const r = await dailyFor(item.symbol, live && !isUs(item.symbol) ? DAILY_TTL : isIndex(item.symbol) ? 5 * 60000 : 60000);
+  const r = await dailyFor(item.symbol, live && !(isUs(item.symbol) && live.open) ? DAILY_TTL : isIndex(item.symbol) ? 5 * 60000 : 60000);
   if (!r || r.error) {
     quotes[item.symbol] = { error: r ? r.error : '조회 실패', fetchedAt: Date.now() };
     return;
@@ -87,14 +88,17 @@ async function loadQuote(item, live) {
     // 끝점이 오늘 가격으로 틀어져 차트의 어제 캔들(실제 종가)과 어긋났다. 시각은 야후 일봉처럼 그날
     // 09:00 KST(00:00 UTC)다 — maFor 는 UTC 날짜로 짝짓는데 08:30 KST 는 UTC 로 아직 어제다.
     // 실시간 값이 오늘 것이 아니면(휴장일 · 장 전 08:00 이전) 지금처럼 마지막 봉을 맞춘다.
+    // 봉 끝은 오늘 정규장 종가다 — 장 뒤 시간외(NXT 애프터) 가격을 넣으면 야후 일봉과 다른 종가로 RSI · 이동평균을 셌다
+    // (2026-11-27 점검). 오늘 종가를 모르면(장중 · 프리) 현재가.
+    const dayClose = live.regularClose ?? price;
     const kstDay = (ms) => Math.floor((ms + 9 * 3600000) / 86400000);
     const today = kstDay(Date.now());
     if (closes.length && kstDay(times[times.length - 1]) < today
       && live.tradedAt && kstDay(Date.parse(live.tradedAt)) === today) {
-      closes.push(price);
+      closes.push(dayClose);
       times = [...times, today * 86400000];
     } else if (closes.length) {
-      closes[closes.length - 1] = price;
+      closes[closes.length - 1] = dayClose;
     }
   }
 
@@ -103,7 +107,7 @@ async function loadQuote(item, live) {
     price,
     prevClose,
     change,
-    pct: prevClose ? (change / prevClose) * 100 : 0,
+    pct: prevClose ? (change / Math.abs(prevClose)) * 100 : 0, // 음수 기준(장단기 금리차)도 오르면 + 다
     rsi: calcRSI(closes),
     // 주봉 RSI — 같은 일봉(오늘은 지금 가격)을 주로 묶은 종가로. 이번 주는 진행 중인 값이다. 과열도는 일봉 RSI 다.
     rsiWeek: calcRSI(weekCloses(times, closes)),

@@ -125,10 +125,12 @@ function mcOas(rows) {
 function mcTnx(s) {
   const base = mcBase(s);
   if (base == null || !(s.now > 0)) return mcNone('us10y');
-  const bp = (s.now - base) * 100;
+  // 0.01bp 로 반올림 — 야후 금리 종가에는 float32 잡음이 있어(4.235 → 4.235000133…) 보이는 +20.0bp 가 19.99998bp 로 문턱을
+  // 비껴갔다(2026-11-27 점검 — 예전 여유 1e-6bp 보다 잡음이 크다)
+  const bp = Math.round((s.now - base) * 1e4) / 100;
   const detail = `5거래일 전 ${mcNum(base, 3)} → 지금 ${mcNum(s.now, 3)} (${mcSigned(bp, 1, 'bp')})`;
-  if (bp >= CHECK.TNX_RISK_BP - 1e-6) return { key: 'us10y', verdict: 'risk', detail };
-  return { key: 'us10y', verdict: Math.abs(bp) <= CHECK.TNX_CALM_BP + 1e-6 ? 'good' : 'neutral', detail };
+  if (bp >= CHECK.TNX_RISK_BP) return { key: 'us10y', verdict: 'risk', detail };
+  return { key: 'us10y', verdict: Math.abs(bp) <= CHECK.TNX_CALM_BP ? 'good' : 'neutral', detail };
 }
 
 // 일곱 판정. input = { spotFlows, futFlows, kospiDays, futDays, hyOas, sox, usdkrw, vix, us10y } — 앞 다섯은 main 의 market:extras

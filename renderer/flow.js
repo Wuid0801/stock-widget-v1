@@ -54,9 +54,11 @@ function flowData(view, data) {
     .sort((left, right) => intraday ? left.t - right.t : left.date.localeCompare(right.date));
   let shown = stock && !months ? rows.slice(-20) : rows;
   if (months && rows.length) {
-    // 마지막 날에서 그 개월 수만큼 앞(달력)까지 — 그날은 넣지 않는다(1M 은 한 달치)
+    // 마지막 날에서 그 개월 수만큼 앞(달력, monthsBack — 3/31 의 한 달 앞은 2/28, 날짜를 그대로 빼면 3/3 으로 넘쳤다)까지 —
+    // 그날은 넣지 않는다(1M 은 한 달치)
     const last = rows[rows.length - 1].date;
-    const cut = new Date(Date.UTC(+last.slice(0, 4), last.slice(4, 6) - 1 - months, +last.slice(6))).toISOString().slice(0, 10).replace(/-/g, '');
+    const cut = new Date(monthsBack(Date.UTC(+last.slice(0, 4), last.slice(4, 6) - 1, +last.slice(6)), months))
+      .toISOString().slice(0, 10).replace(/-/g, '');
     shown = rows.filter((row) => row.date > cut);
   }
   // 날짜 이름표 — 1Y · 3Y 는 가격 차트처럼 연/월(YY/MM), 그 밖은 월/일

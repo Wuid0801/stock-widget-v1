@@ -7,10 +7,12 @@ function renderPeriod(first, last, rel = null) {
   if (state.timeframe === '1D' || !first || last == null) { el.hidden = true; return; }
 
   const pct = ((last - first) / first) * 100;
-  const color = plColor(pct);
+  // 금리(%)는 bp — 4.2% → 4.0% 를 -4.76% 로 쓰면 수익률처럼 읽히고, 음수인 금리차는 부호까지 뒤집혔다(2026-11-27 점검)
+  const bp = curOf(state.selected) === '%';
+  const color = plColor(bp ? last - first : pct);
   el.hidden = false;
   // 글자는 숫자와 고정된 기간 이름뿐이라 innerHTML 로 써도 된다
-  let html = `${state.timeframe} ${fmtPct(pct)}`;
+  let html = `${state.timeframe} ${bp ? fmtBp(last - first) : fmtPct(pct)}`;
   el.title = '';
   if (rel) {
     const ex = pct - rel.pct;
@@ -539,8 +541,8 @@ function drawChart(arg) {
     candleBars = null, stoch = null,
   } = arg;
   const color = up ? UP : DOWN;
-  // 툴팁 가격 옆 등락률(%). 기준(tipBases, loadChart 가 만든다)이 없으면 null
-  const tipPct = (i, y) => { const b = tipBases && tipBases[i]; return b > 0 && y != null ? ((y - b) / b) * 100 : null; };
+  // 툴팁 가격 옆 등락률(%) — 금리(%)는 bp(%포인트 차, 기간 배지와 같은 단위). 기준(tipBases, loadChart 가 만든다)이 없으면 null
+  const tipPct = (i, y) => { const b = tipBases && tipBases[i]; return b > 0 && y != null ? (cur === '%' ? y - b : ((y - b) / b) * 100) : null; };
   // 빠진 시가는 main.js 와 pad 가 종가로 채운다(그 봉은 회색 십자). opens 를 아예 안
   // 넘기는 호출만 라인으로 그린다.
   const daily = TF[state.timeframe].interval === '1d';
@@ -549,7 +551,8 @@ function drawChart(arg) {
   const zr = zoom && ZOOM_TF.has(state.timeframe) ? zoomRange(times, zoom.start, zoom.end) : null;
   if (!zr) zoom = null;
   const bars = zr ? zr.to - zr.from + 1 : closes.length; // 화면에 보이는 봉 수
-  const candles = candleMode(bars, daily, state.chartMode) && opens.length > 0;
+  // 하루 값 하나뿐인 지표(공포 · 탐욕 · HY OAS — 시 · 고 · 저 · 종가가 같다)는 캔들이면 납작한 가로줄만 남아 선으로 그린다
+  const candles = candleMode(bars, daily, state.chartMode) && opens.length > 0 && highs.some((h, i) => h !== lows[i]);
   // 캔들 · 가격 축 · 툴팁의 시 · 고 · 저 · 종 — 국내 일봉은 통합 / KRX 기준 값(candleBars, loadChart), 없으면 받은 값.
   // 선(이동평균 · 주가선 등)은 늘 받은 값이다.
   const cb = candles && candleBars ? candleBars : { opens, highs, lows, closes };
@@ -853,7 +856,7 @@ function drawChart(arg) {
               if (it.datasetIndex !== 0) return [];
               const y = candles ? cb.closes[it.dataIndex] : it.parsed.y;
               const pct = tipPct(it.dataIndex, y);
-              return `${money(y, cur)}${pct == null ? '' : ` ${fmtPct(pct)}`}`;
+              return `${money(y, cur)}${pct == null ? '' : ` ${cur === '%' ? fmtBp(pct) : fmtPct(pct)}`}`;
             },
             labelTextColor: (it) => {
               const pct = it.datasetIndex === 0 ? tipPct(it.dataIndex, candles ? cb.closes[it.dataIndex] : it.parsed.y) : null;

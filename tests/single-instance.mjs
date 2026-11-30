@@ -97,6 +97,7 @@ async function launch(gotLock, packaged = false, env = {}) {
     path,
     fs: { renameSync: (from, to) => renames.push([from, to]) },
     './quote-session.cjs': createRequire(import.meta.url)('../quote-session.cjs'),
+    './indicators.js': createRequire(import.meta.url)('../indicators.js'),
   };
   const require = (m) => {
     if (!(m in modules)) throw new Error(`main.js 가 예상하지 못한 모듈을 부른다: ${m}`);
