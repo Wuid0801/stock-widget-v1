@@ -108,7 +108,8 @@ function renderMaLegend() {
   if (vw) {
     let i = hoverIdx;
     if (i == null) for (i = vw.length - 1; i > 0 && vw[i] == null; i--);
-    add('VWAP', vw[i], cssVar('--vwap-line'), '거래량 가중 평균가 — 그날 정규장 봉');
+    add('VWAP', vw[i], cssVar('--vwap-line'), `거래량 가중 평균가 — ${lastChart.vwapCut ? '날마다 새로 시작(그날 정규장 봉)'
+      : state.timeframe === '1D' ? '그날 정규장 봉' : '이 기간 첫날부터 누적(기간 평균 단가)'}`);
   }
   // 지수 비교선은 VWAP 처럼 마우스를 안 올리면 마지막 값
   if (bl) {
@@ -537,7 +538,7 @@ function drawChart(arg) {
   const {
     closes, times, up, mas = [], cur = 'KRW',
     volumes = [], opens = [], highs = [], lows = [], hLines = [], crosses = [], ext = null,
-    bands = null, vwapLine = null, volAvg = null, profile = false, sar = null, rsi = null, benchLine = null, tipBases = null,
+    bands = null, vwapLine = null, vwapCut = null, volAvg = null, profile = false, sar = null, rsi = null, benchLine = null, tipBases = null,
     candleBars = null, stoch = null,
   } = arg;
   const color = up ? UP : DOWN;
@@ -727,13 +728,14 @@ function drawChart(arg) {
         tension: 0.15,
         spanGaps: true,
       }] : []),
-      // VWAP(보조 지표, 1D 정규장 봉만). 시간외 칸은 null 이라 끊긴다.
+      // VWAP(보조 지표, 정규장 봉만). 시간외 칸은 null 이라 끊긴다. 1W 는 날마다 새로 시작해 날이 바뀌는 칸(vwapCut)은 잇지 않는다.
       ...(vwapLine ? [{
         data: vwapLine,
         yAxisID: 'y',
         order: 3,
         borderColor: cssVar('--vwap-line'),
         borderWidth: 1.4,
+        ...(vwapCut ? { segment: { borderColor: (ctx) => (vwapCut.has(ctx.p1DataIndex) ? 'transparent' : undefined) } } : {}),
       }] : []),
       // 이동평균선 (일봉 타임프레임에서만 전달된다).
       // 전부 80% 불투명도. 주가선은 2px 라 여러 개를 켜도 굵기로 먼저 읽힌다.

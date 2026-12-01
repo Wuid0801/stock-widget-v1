@@ -66,7 +66,7 @@ function cleanMaStyles(raw) {
 // tfs 는 그리는 기간(없으면 모든 기간) — 다른 기간에서는 칩을 흐리게 한다(renderIndChips). renderer/data.js loadChart 의 조건과 같게.
 const INDICATORS = [
   { key: 'bb', label: '볼린저', varName: '--bb-line', tfs: ['1M', '3M', '1Y', '3Y'], title: '볼린저 밴드 — 20일 평균 ± 2표준편차 (1M · 3M · 1Y · 3Y)' },
-  { key: 'vwap', label: 'VWAP', varName: '--vwap-line', tfs: ['1D'], title: '거래량 가중 평균가 — 그날 정규장 봉만 (1D)' },
+  { key: 'vwap', label: 'VWAP', varName: '--vwap-line', tfs: ['1D', '1W', '1M', '3M', '1Y', '3Y'], title: '거래량 가중 평균가 — 정규장 봉만. 1D 는 그날, 1W 는 날마다 새로, 1M 이상은 그 기간 첫날부터 누적(기간 평균 단가) (1D · 1W · 1M · 3M · 1Y · 3Y)' },
   { key: 'volAvg', label: '거래량 평균', varName: '--vol-avg', title: '거래량 평균선 — 20봉, 1D 는 6봉(30분) · 늘고 주는 모양만(막대 높이와 견주지 않음) · 평균의 2배 넘는 막대 강조 (모든 기간)' },
   { key: 'prevHL', label: '전일 고저', varName: '--prev-line', tfs: ['1D'], title: '어제 고가 · 저가 점선 (1D)' },
   { key: 'vp', label: '매물대', varName: '--vp-poc', tfs: ['1M', '3M', '1Y', '3Y'], title: '가격대별 거래량 — 차트 오른쪽 가로 막대, 가장 많이 거래된 가격대는 진하게 (1M · 3M · 1Y · 3Y)' },

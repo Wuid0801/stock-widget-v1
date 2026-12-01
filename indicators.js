@@ -111,12 +111,15 @@ function bollinger(closes, period = 20, k = 2) {
 
 // VWAP(거래량 가중 평균가) — 대표가 (고 + 저 + 종) / 3 를 거래량으로 가중해 처음부터 누적한다.
 // use(i) 가 거짓인 봉(1D 시간외)은 계산에서 빼고 그 칸은 null 이다. 거래량 0 인 봉은 직전 값을 잇는다.
-function vwap(highs, lows, closes, volumes, use = () => true) {
+// dayOf(i) 를 주면 그 값이 바뀌는 봉에서 새로 시작한다(1W — 날마다의 VWAP).
+function vwap(highs, lows, closes, volumes, use = () => true, dayOf = null) {
   const out = new Array(closes.length).fill(null);
   let pv = 0;
   let vol = 0;
+  let day;
   for (let i = 0; i < closes.length; i++) {
     if (!use(i)) continue;
+    if (dayOf && dayOf(i) !== day) { day = dayOf(i); pv = 0; vol = 0; }
     const v = volumes[i] > 0 ? volumes[i] : 0;
     pv += ((highs[i] + lows[i] + closes[i]) / 3) * v;
     vol += v;

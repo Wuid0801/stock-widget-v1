@@ -695,7 +695,7 @@ await test('indicators: loadChart passes only the enabled overlays — bands and
   assert.equal(d.volAvg, null, '꺼 두면 아무것도 넘기지 않는다');
 
   const before = draws.length;
-  d = await draw('1M', { bb: true, volAvg: true, vp: true }, daily);
+  d = await draw('1M', { bb: true, volAvg: true, vp: true, vwap: true }, daily);
   assert.equal(draws.length, before + 1, '칩만 바꿔도 다시 그린다');
   assert.equal(d.profile, true, '매물대는 일봉 기간에 그린다(구간은 drawChart 가 정한다)');
   const full = c.bollinger(C, 20, 2);
@@ -704,7 +704,20 @@ await test('indicators: loadChart passes only the enabled overlays — bands and
   assert.equal(d.bands.lower[0], full.lower[N - 22], '1M 첫 봉부터 그려진다');
   assert.equal(d.volAvg[21], (19 * 1000 + 5000) / 20, '일봉 거래량 20일 평균');
   assert.equal(d.volAvg[0], 1000);
-  assert.equal(d.vwapLine, null, 'VWAP 는 1D 만');
+  // 일봉 기간의 VWAP 는 그 기간 첫 봉부터 누적한 기간 평균 단가(2026-12-01) — 끊지 않는다
+  let pv = 0; let vol = 0;
+  const want = d.closes.map((cl, i) => { pv += ((d.highs[i] + d.lows[i] + cl) / 3) * d.volumes[i]; vol += d.volumes[i]; return pv / vol; });
+  assert.deepEqual([...d.vwapLine], want, '1M 첫 봉부터 누적');
+  assert.equal(d.vwapCut, null);
+
+  // 1W: 날마다 새로 시작 — 둘째 날 첫 봉은 그 봉 값부터, 날이 바뀌는 칸에서 선을 끊는다(vwapCut). 애프터 봉은 뺀다
+  const KST = (s) => Date.parse(`2026-09-${s}:00+09:00`);
+  const week = { ok: true, closes: [100, 110, 103, 200, 210], times: ['09T09:00', '09T15:00', '09T16:00', '10T09:00', '10T09:30'].map(KST),
+    volumes: [100, 100, 50, 100, 300], opens: [100, 110, 103, 200, 210], highs: [100, 110, 103, 200, 210], lows: [100, 110, 103, 200, 210],
+    ext: [null, null, 'after', null, null] };
+  d = await draw('1W', { vwap: true }, week);
+  assert.deepEqual([...d.vwapLine], [100, 105, null, 200, (200 * 100 + 210 * 300) / 400], '날마다 새로, 애프터 칸은 비운다');
+  assert.deepEqual([...d.vwapCut], [3], '9/10 첫 봉 앞에서 끊는다');
 
   // 1D: 프리 · 정규장 · 애프터 봉. VWAP 와 거래량 평균은 정규장 봉만, 전일 고저는 어제 일봉에서
   const T1 = (s) => Date.parse(`2026-09-10T${s}:00+09:00`);
@@ -802,6 +815,11 @@ await test('indicators: drawChart draws the band as a filled pair, VWAP on the p
   assert.equal(JSON.stringify(sets[up + 1].data), '[90,91,92,93]');
   const vw = sets.find((d) => d.borderColor === '--vwap-line');
   assert.equal(vw.yAxisID, 'y');
+  assert.equal(vw.segment, undefined, '1D 는 끊지 않는다');
+  run('arg_.vwapCut = new Set([2]); drawChart(arg_); arg_.vwapCut = null;');
+  const seg = configs.at(-1).data.datasets.find((d) => d.borderColor === '--vwap-line').segment;
+  assert.equal(seg.borderColor({ p1DataIndex: 2 }), 'transparent', '1W 는 날이 바뀌는 칸을 잇지 않는다');
+  assert.equal(seg.borderColor({ p1DataIndex: 3 }), undefined, '나머지는 선 색 그대로');
   const avg = sets.find((d) => d.borderColor === '--vol-avg');
   assert.equal(avg.yAxisID, 'yVol', '거래량 평균은 거래량 축');
   // 보이는 평균의 최저(10)~최고(20)를 막대 칸(0~최대 거래량 50)의 10~100% 로 늘린다 — 막대와 같은 눈금이면 거의 직선이었다

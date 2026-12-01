@@ -686,13 +686,16 @@ async function loadChart() {
     ? await venueCandles(item.symbol, times, opens, highs, lows, closes, q) : null;
   if (seq !== chartSeq) return;
 
-  // 보조 지표(설정의 칩). 볼린저 밴드는 이동평균처럼 일봉 기간에만, VWAP 는 1D 정규장 봉만 —
-  // 시간외 거래량은 기준이 달라(미국 프리 0, 국내는 NXT) 섞으면 평균가의 뜻이 흐려진다.
+  // 보조 지표(설정의 칩). 볼린저 밴드는 이동평균처럼 일봉 기간에만. VWAP 는 정규장 봉만 — 시간외 거래량은 기준이 달라
+  // (미국 프리 0, 국내는 NXT) 섞으면 평균가의 뜻이 흐려진다. 1D 는 그날, 1W 는 날마다 새로(그날 평균가 다섯 토막 — vwapCut 에서
+  // 선을 끊는다), 일봉 기간은 그 기간 첫 봉부터 누적한 기간 평균 단가(2026-12-01 사용자 요청). 전체(월봉 · 분기봉)는 그리지 않는다.
   const ind = plain ? {} : state.indicators || {};
   const bands = ind.bb && daily ? bandFor(item.symbol, times) : null;
-  const vw = ind.vwap && state.timeframe === '1D'
-    ? vwap(highs, lows, closes, volumes, (i) => !(ext && ext[i])) : null;
+  const vwDay = state.timeframe === '1W' ? (i) => marketDay(times[i], item.symbol) : null;
+  const vw = ind.vwap && (state.timeframe === '1D' || vwDay || daily)
+    ? vwap(highs, lows, closes, volumes, (i) => !(ext && ext[i]), vwDay) : null;
   const vwapLine = vw && vw.some((v) => v != null) ? vw : null;
+  const vwapCut = vwapLine && vwDay ? new Set(times.map((_, i) => i).filter((i) => i > 0 && vwDay(i) !== vwDay(i - 1))) : null;
   const volAvg = !ind.volAvg ? null : daily ? dailyVolAvg(item.symbol, times)
     : seriesVolAvg(volumes, ext, state.timeframe === '1D' ? VOL_AVG_1D : VOL_AVG);
   // SAR 은 1D · 1W 와 일봉 기간만 — 전체(월봉 · 분기봉)는 봉 크기가 들쭉날쭉하다. 1W(30분봉)는 1D 처럼 받은 봉만으로
@@ -738,7 +741,7 @@ async function loadChart() {
 
   const chart = {
     closes, times, up, mas, cur: curOf(item.symbol),
-    volumes, opens, highs, lows, crosses, hLines, ext, bands, vwapLine, volAvg, sar, rsi, stoch, benchLine: bline, tipBases: tips,
+    volumes, opens, highs, lows, crosses, hLines, ext, bands, vwapLine, vwapCut, volAvg, sar, rsi, stoch, benchLine: bline, tipBases: tips,
     profile: !!ind.vp && daily, // 매물대 — 보이는 구간(확대 포함)으로 drawChart 가 계산한다
     candleBars, // 캔들의 시 · 고 · 저 · 종(통합 / KRX) — 국내 일봉 캔들 모드만, 없으면 위 값으로 그린다
   };
