@@ -581,6 +581,14 @@ async function loadChart() {
   const times = r.times.slice();
   // 1D · 1W 시간외 봉(main.js): 봉마다 'pre' · 'after', 정규장은 null. 그 구간의 배경을 옅게 칠한다.
   const ext = r.ext ? r.ext.slice() : null;
+  // 야후 국내 일봉은 20분 늦어 장 시작 뒤 20분쯤(NXT 프리마켓 동안도) 오늘 칸이 비어 오고, main 은 종가 없는 칸을 뺀다 — 그동안
+  // 오늘 캔들이 없었다(2026-12-02 09:19 KODEX 인버스). 실시간 시세가 오늘 것이면 오늘 칸을 덧붙인다 — loadQuote 의 일봉 기억과 같은
+  // 규칙 · 같은 시각(00:00 UTC). 시 · 고 · 저는 아래 오늘 봉 맞추기가 채우고, 거래량은 야후가 채울 때까지 0 이다.
+  if (tf.interval === '1d' && q && q.live && q.price > 0 && !isOverseas(item.symbol) && times.length
+    && daysAgo(times[times.length - 1]) > 0 && q.tradedAt && daysAgo(Date.parse(q.tradedAt)) === 0) {
+    closes.push(q.price);
+    times.push(Math.floor((Date.now() + 9 * 3600000) / 86400000) * 86400000);
+  }
 
   // Yahoo 1D 봉은 20분 전에서 끊긴다. 끝점을 이어붙이거나(장중 현재가 · 장 마감 뒤 종가)
   // 야후 종가 봉을 거래소 종가로 맞춰 차트 끝과 위에 표시된 가격이 어긋나 보이지 않게 한다.

@@ -2846,6 +2846,36 @@ await test('candles are drawn right after the volume bars — above them, below 
   assert.equal(drawn, 2, '거래량 막대가 없으면 예전처럼 맨 아래');
 });
 
+// 야후 국내 일봉은 20분 늦어 장 시작 뒤 20분쯤(NXT 프리마켓 동안도) 오늘 칸이 비어 온다 — 2026-12-02 09:19 KODEX 인버스는
+// 오늘 칸의 시 · 고 · 저 · 종 · 거래량이 모두 null 이었고 main 은 종가 없는 칸을 뺀다. 그동안 일봉 차트에 오늘 캔들이 없었다(사용자).
+await test('daily chart adds today\'s candle from the live quote while Yahoo has no bar for today yet', async () => {
+  const { c, run } = harness(['loadChart', 'alignByDay', 'bandFor', 'dailyVolAvg', 'seriesVolAvg', 'prevDayRange']);
+  const draws = [];
+  const day = (d) => Date.parse(`${d}T00:00:00Z`); // 국내 일봉 시각(09:00 KST)
+  Object.assign(c, {
+    fetchChartCached: async () => ({ ok: true, times: ['2026-09-08', '2026-09-09'].map(day), closes: [1269, 1247],
+      opens: [1328, 1251], highs: [1328, 1265], lows: [1269, 1214], volumes: [8, 12] }),
+    err: () => {}, quoteErrText: () => '', renderPeriod: () => {}, renderMaChips: () => {}, renderCrossBadge: () => {},
+    curOf: () => 'KRW', drawChart: (data) => draws.push(data),
+  });
+  run(`let lastDrawSig = null; state.timeframe = '1M'; state.chartMode = 'candle';
+    quotes['005930.KS'] = { price: 1210, prevClose: 1247, live: true, priceSession: 'regular', tradedAt: '2026-09-10T09:16:00+09:00',
+      candle: { open: 1220, high: 1225, low: 1205 } };`);
+  await c.loadChart();
+  let d = draws.at(-1);
+  assert.deepEqual([...d.times], ['2026-09-08', '2026-09-09', '2026-09-10'].map(day), '오늘 칸이 붙는다(야후 일봉처럼 00:00 UTC)');
+  assert.deepEqual([d.opens.at(-1), d.highs.at(-1), d.lows.at(-1), d.closes.at(-1)], [1220, 1225, 1205, 1210], '오늘 캔들은 실시간 값');
+  assert.equal(d.volumes.at(-1), 0, '거래량은 야후가 채울 때까지 비운다');
+  assert.deepEqual([d.candleBars.opens.at(-1), d.candleBars.closes.at(-1)], [1220, 1210], '통합 캔들도 오늘 값');
+  assert.equal(d.closes[1], 1247, '어제 봉은 그대로');
+
+  // 실시간 값이 오늘 것이 아니면(휴장일 · NXT 프리마켓 전) 지어내지 않는다
+  run("quotes['005930.KS'].tradedAt = '2026-09-09T15:30:00+09:00';");
+  await c.loadChart();
+  d = draws.at(-1);
+  assert.equal(d.times.at(-1), day('2026-09-09'), '오늘 거래가 없으면 붙이지 않는다');
+});
+
 // 국내 일봉 캔들의 기준(통합 / KRX 버튼). 통합은 증권사 앱의 통합 캔들 — 2026-11-06 SK하이닉스가 증권사 앱과 같았다
 // (KRX + NXT 일봉을 합친 값, 2026-11-09 사용자 확인). 캔들 모양만 바뀌고 선 · 지표가 쓰는 받은 배열은 그대로다.
 await test('candle basis: 통합 puts KRX + NXT day values into the candles only, KRX keeps the received bars, today follows the live quote', async () => {
