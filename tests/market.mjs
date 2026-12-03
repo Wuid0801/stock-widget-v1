@@ -349,13 +349,13 @@ const futRow = (t, p, f, inst, corp, pension) => ({ date: `2026-10-30 ${t}:00`, 
 
 // --- 8c. KRX 일별(2026-12-02 사용자) — 코스피200 선물 미결제약정 · VKOSPI. 인증키는 설정에서 넣는다(krx:set — Electron safeStorage 로
 // 암호화해 설정 Store 의 krxKey, 백업 · state:get 에 없다). 키가 있을 때만, 받는 동안 지표 화면을 기다리게 하지 않는다. 지난 날은 바뀌지 않아
-// 파일(intraday.json 의 krx)에 두고 다시 묻지 않는다. 최근 7일 안의 빈 응답은 '아직 안 올라옴'일 수 있어 두지 않고 다음에 다시 묻는다
-// (그보다 앞의 빈 날은 휴장일로 둔다).
+// 파일(krx.json 의 days)에 두고 다시 묻지 않는다 — 차트(1M ~ 3Y · 전체, 2026-12-03 사용자)를 위해 3년치까지, 처음 한 번 최근 날부터 거슬러 받는다.
+// 최근 7일 안의 빈 응답은 '아직 안 올라옴'일 수 있어 두지 않고 다음에 다시 묻는다(그보다 앞의 빈 날은 휴장일로 둔다).
 {
-  const disk = {};
+  const krxDisk = {};
   const conf = {}; // 설정 Store — 다시 켜도 남는다
   class MemStore {
-    constructor(o) { this.d = o.name === 'intraday' ? disk : conf; }
+    constructor(o) { this.d = o.name === 'krx' ? krxDisk : o.name ? {} : conf; }
     get(k) { return structuredClone(this.d[k]); }
     set(k, v) { if (typeof k === 'object') Object.assign(this.d, structuredClone(k)); else this.d[k] = structuredClone(v); }
     delete(k) { delete this.d[k]; }
@@ -374,7 +374,8 @@ const futRow = (t, p, f, inst, corp, pension) => ({ date: `2026-10-30 ${t}:00`, 
     { BAS_DD: d, PROD_NM: '코스피200 선물', MKT_NM: '야간', ISU_NM: '코스피200 F 202612 (야간)', ACC_OPNINT_QTY: '999' },
   ] });
   const krxAsked = () => calls.filter((u) => u.includes('data-dbg.krx.co.kr'));
-  const settleKrx = () => new Promise((r) => setTimeout(r, 30));
+  const settleKrx = () => new Promise((r) => setTimeout(r, 300));
+  const chartOf = (hh, symbol, range) => hh['yf:chart']({}, { symbol, range, interval: '1d' });
   NOW = kst('2026-12-02T10:00');
   reply = { ...base(), krx: (d) => (d === '20261202' ? { OutBlock_1: [] } : d === '20261201' ? krxRows(d, 180000, 60.1)
     : d === '20261103' ? { OutBlock_1: [] } : krxRows(d, 170000, 55)) };
@@ -386,6 +387,7 @@ const futRow = (t, p, f, inst, corp, pension) => ({ date: `2026-10-30 ${t}:00`, 
   await settleKrx();
   check('KRX 키가 없으면 묻지 않고 krx 는 null(줄을 그리지 않는다)', none.krx === null && krxAsked().length === 0, JSON.stringify(none.krx));
   check('키가 없으면 상태도 키 없음', (await h['krx:status']()).configured === false);
+  check('키가 없으면 차트도 실패(네트워크 없이)', (await chartOf(h, '^VKOSPI', '1mo')).ok === false && krxAsked().length === 0);
   // 줄바꿈 · 한글 같은 글자가 섞인 키는 저장하지 않는다 — 요청 머리글로 보낼 때 Node 가 그 값을 담은 오류를 내 상태 줄에 키가 보일 수 있었다
   for (const bad of ['   ', '', 'x'.repeat(201), 7, null, 'AB\nCD', 'AB CD', '키한글']) {
     check(`잘못된 키는 저장하지 않는다 ${JSON.stringify(bad)?.slice(0, 20)}`, (await h['krx:set']({}, bad)).ok === false && !('krxKey' in conf));
@@ -399,16 +401,28 @@ const futRow = (t, p, f, inst, corp, pension) => ({ date: `2026-10-30 ${t}:00`, 
   check('처음에는 받는 동안 기다리지 않는다 — 빈 목록으로 먼저 온다', r.krx && Array.isArray(r.krx.days) && r.krx.days.length === 0, JSON.stringify(r.krx));
   await settleKrx();
   check('키는 다듬어 AUTH_KEY 머리글로', headersOf.krx?.AUTH_KEY === 'KEY1', JSON.stringify(headersOf.krx));
-  check('평일만 묻는다(최근 35일)', krxAsked().every((u) => { const d = /basDd=(\d{8})/.exec(u)[1]; const w = new Date(`${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)}T00:00:00Z`).getUTCDay(); return w > 0 && w < 6; })
-    && krxAsked().some((u) => u.endsWith('basDd=20261202')) && krxAsked().some((u) => u.endsWith('basDd=20261104')), krxAsked().length);
+  const askedDays = krxAsked().map((u) => /basDd=(\d{8})/.exec(u)[1]);
+  check('평일만, 최근 날부터 3년치까지 묻는다', askedDays.every((d) => { const w = new Date(`${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)}T00:00:00Z`).getUTCDay(); return w > 0 && w < 6; })
+    && askedDays[0] === '20261202' && askedDays.includes('20261104') && askedDays.every((d) => d >= '20231202') && askedDays.some((d) => d <= '20231206')
+    && askedDays.length > 700 && askedDays.length < 800, `${askedDays.length} ${askedDays[0]}..${askedDays.at(-1)}`);
   r = await h['market:extras']({});
   const last = r.krx?.days?.at(-1);
   check('마지막은 앞 거래일 — 오늘(아직 안 올라옴)은 없다', last?.date === '20261201', JSON.stringify(last));
   check('근월물 · 전체(정규장, 스프레드 · 야간 빼고) 미결제약정과 VKOSPI', last?.oi === 180000 && last?.oiAll === 189634 && last?.vkospi === 60.1, JSON.stringify(last));
   check('최근 25거래일까지', r.krx.days.length <= 25 && r.krx.days.length >= 20, String(r.krx.days.length));
-  check('지난 빈 날(7일 넘게 앞)은 휴장일로 두고, 최근 빈 날은 두지 않는다', disk.krx && disk.krx['20261103'] === null && !('20261202' in disk.krx), Object.keys(disk.krx || {}).join(' '));
+  check('지난 빈 날(7일 넘게 앞)은 휴장일로 두고, 최근 빈 날은 두지 않는다', krxDisk.days && krxDisk.days['20261103'] === null && !('20261202' in krxDisk.days),
+    Object.keys(krxDisk.days || {}).length);
   const st = await h['krx:status']();
   check('상태에 받은 마지막 날', st.configured === true && st.last === '20261201' && st.error === null, JSON.stringify(st));
+  // 차트(2026-12-03 사용자) — 공포 · 탐욕처럼 날마다 값 하나를 시 · 고 · 저 · 종가 같은 봉으로, 시각은 그날 00:00 UTC(국내 일봉처럼)
+  let ch = await chartOf(h, '^VKOSPI', '1mo');
+  check('VKOSPI 차트 — 받아 둔 날마다 값', ch.ok && ch.closes.at(-1) === 60.1 && ch.times.at(-1) === Date.UTC(2026, 11, 1) && ch.closes.length >= 20,
+    JSON.stringify(ch).slice(0, 160));
+  ch = await chartOf(h, '^K200OI', '5y');
+  check('미결제약정 차트 — 전체 월물 합, 긴 기간은 받아 둔 3년치', ch.ok && ch.closes.at(-1) === 189634 && ch.closes.length > 700, String(ch.closes?.length));
+  const before = krxAsked().length;
+  await chartOf(h, '^VKOSPI', '3mo');
+  check('차트는 네트워크를 쓰지 않는다(받아 둔 것)', krxAsked().length === before);
 
   calls.length = 0;
   NOW = kst('2026-12-02T10:20');
@@ -427,10 +441,12 @@ const futRow = (t, p, f, inst, corp, pension) => ({ date: `2026-10-30 ${t}:00`, 
   check('다시 켜도 지난 날은 묻지 않는다', krxAsked().length === 1 && krxAsked()[0].endsWith('basDd=20261202'), krxAsked().join(' '));
 
   reply = { ...base(), krx: { status: 401 } };
-  disk.krx = {};
+  krxDisk.days = {};
   h = load();
+  calls.length = 0;
   await h['market:extras']({});
   await settleKrx();
+  check('키가 거절되면 그 차례도 바로 멈춘다(3년치를 다 묻지 않는다)', krxAsked().length <= 3, krxAsked().length);
   r = await h['market:extras']({});
   check('받지 못하면 빈 목록과 이유(나머지 지표는 온다)', r.krx?.days.length === 0 && /^HTTP 401 — 인증키/.test(r.krx?.error) && r.kospiDays?.length > 0, JSON.stringify(r.krx));
   check('상태에도 그 이유', /^HTTP 401/.test((await h['krx:status']()).error));

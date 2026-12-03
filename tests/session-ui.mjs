@@ -476,6 +476,16 @@ await test('US header: never 20분지연 — the Naver session when live, 확인
   }
 });
 
+// KRX 일별 미결제약정 · VKOSPI(2026-12-03)는 하루 확정 값이라 '20분지연'(야후 국내 시세)이 아니다 — 공포 · 탐욕처럼 확인중
+await test('KRX daily items in the header are not called 20분지연', () => {
+  const { run, elements } = harness();
+  for (const s of ['^K200OI', '^VKOSPI']) {
+    run(`state.selected = '${s}'; quotes['${s}'] = {price:100, live:false, source:'Yahoo', fetchedAt:Date.now()};`);
+    run('renderUpdated()');
+    assert.doesNotMatch(elements.get('updated').innerHTML, /20분지연/, s);
+  }
+});
+
 // 선물 · 유가는 거래소가 10분 늦게 준다(네이버 · 야후 같다) — 거래 중에는 정규장 · 실시간이 아니라 10분지연. 금리는 실시간이다.
 await test('futures and oil say 10분지연 while trading and 장마감 when closed; the 10-year yield stays real-time', () => {
   const { run, elements } = harness();
@@ -3995,6 +4005,11 @@ await test('market panel: KRX daily open interest and VKOSPI rows appear only wi
   assert.match(vk, /<span class="rpct" style="color:#e24b4a">\+0\.50<\/span>/);
   assert.match(vk, /<span class="md5"[^>]*>\+2\.50<\/span>/);
   assert.match(html, /data-key="VKOSPI" title="[^"]*KRX 통계정보/);
+  // 누르면 날마다 값으로 그린 차트(2026-12-03 사용자) — 공포 · 탐욕처럼 앱이 붙인 기호(main 의 DAILY_ONLY)
+  assert.match(html, /<div class="hit rrow mrow" data-sym="\^K200OI" data-key="OI" title="/);
+  assert.match(html, /<div class="hit rrow mrow" data-sym="\^VKOSPI" data-key="VKOSPI" title="/);
+  assert.equal(h.run("money(189634, curOf('^K200OI'))"), '189,634', '미결제약정은 계약 수 — 소수점 없이');
+  assert.equal(h.run("money(60.1, curOf('^VKOSPI'))"), '60.10');
   // 받지 못했으면 — 와 그 이유
   h.run("marketExtras.d.krx = { days: [], error: 'HTTP 401' };");
   assert.match(keyRow(h.c.marketHtml(), 'OI'), />실패 · HTTP 401<\/span>/);

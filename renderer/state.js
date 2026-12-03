@@ -200,6 +200,10 @@ const INDICES = [
   { symbol: '^FNG', code: 'FEARGREED', name: 'CNN 공포·탐욕', overseas: true, notTraded: true },
   { symbol: '^HYOAS', code: 'HYOAS', name: '미국 HY OAS', overseas: true, cur: '%', notTraded: true },
   { symbol: '^T10Y2Y', code: 'CURVE', name: '미국 장단기 금리차', overseas: true, cur: '%', notTraded: true },
+  // KRX 일별(2026-12-03 사용자 — 차트로도) — 코스피200 선물 미결제약정(전체 월물 합, 계약) · VKOSPI. 지표 화면 줄은 market:extras 의 krx 로
+  // 그리고(KRX 인증키가 있을 때만), 누르면 main 이 받아 둔 3년치로 그린 차트(DAILY_ONLY). 하루 확정 값이다
+  { symbol: '^K200OI', code: 'OI', name: '선물 미결제약정', cur: '계약', notTraded: true },
+  { symbol: '^VKOSPI', code: 'VKOSPI', name: 'VKOSPI', notTraded: true },
   // 달러 인덱스 · 금 · 구리(2026-11-03 사용자 요청) — 야후 기호로 값(일봉의 마지막 값)과 차트를 받는다. 실시간 값을 줄 네이버 코드를
   // 확인하지 못해 지수 줄 값(indexItems)은 없다. 늦음은 재 보지 않아 적지 않는다.
   { symbol: 'DX-Y.NYB', code: 'DXY', name: '달러 인덱스', overseas: true },

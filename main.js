@@ -687,12 +687,17 @@ async function naverMinuteCloses(path, now) {
 
 // KRX 일별(2026-12-02 사용자) — 코스피200 선물 미결제약정 · VKOSPI. KRX Open API '선물 일별매매정보'(drv/fut_bydd_trd)로, 인증키는 사용자가
 // 설정에서 넣는다(krx:set, 주문은 못 하는 조회 키 — 키가 없으면 묻지 않고 지표 화면에 그 줄이 없다). 하루 확정 값이라 장중 값이 아니다.
-// 지난 날은 바뀌지 않아 지난 장중 수급 파일(intraday.json 의 krx: { YYYYMMDD: { oi, oiAll, vkospi } | null(휴장일) })에 두고, 받는 동안
-// 지표 화면을 기다리게 하지 않는다(받은 만큼 다음 갱신에 보인다). 최근 7일 안의 빈 응답은 '아직 안 올라옴'일 수 있어 두지 않고 30분 뒤 다시
-// 묻는다 — 그보다 앞의 빈 날은 휴장일로 둔다. 칸은 사용자의 krx-data/krx_futures.py 와 같다(11/27 원본으로 확인).
+// 지난 날은 바뀌지 않아 설정 옆 krx.json(days: { YYYYMMDD: { oi, oiAll, vkospi } | null(휴장일) })에 두고, 받는 동안 지표 화면을 기다리게
+// 하지 않는다(받은 만큼 다음 갱신에 보인다). 차트(1M ~ 3Y · 전체, 2026-12-03 사용자)를 위해 3년치까지 — 처음 한 번 최근 날부터 거슬러 약 780일을
+// 셋씩 받는다(사용자 스크립트와 같은 속도). 최근 7일 안의 빈 응답은 '아직 안 올라옴'일 수 있어 두지 않고 30분 뒤 다시 묻는다 — KRX 는 그날 값을
+// 다음 영업일에 올린다. 그보다 앞의 빈 날은 휴장일로 둔다. 칸은 사용자의 krx-data/krx_futures.py 와 같다(11/27 원본으로 확인).
 const KRX_FUT_URL = 'https://data-dbg.krx.co.kr/svc/apis/drv/fut_bydd_trd?basDd=';
 const KRX_TTL = 30 * 60000;
-const KRX_DAYS = 25; // 미니 선 20일 + 5거래일 전 비교
+const KRX_DAYS = 25; // 지표 화면 줄 — 미니 선 20일 + 5거래일 전 비교
+const KRX_SPAN = 1096; // 받아 두는 달력 일수(3년) — 차트 3Y · 전체
+let krxStoreInst = null;
+const krxStore = () => (krxStoreInst ||= new Store({ cwd: storeOptions.cwd, name: 'krx', clearInvalidConfig: true }));
+const krxKept = () => { try { return krxStore().get('days') || {}; } catch { return {}; } };
 let krxFillAt = -Infinity;
 let krxError = null;
 // 키가 거절됐다(401 · 403) — 키를 바꿀 때까지 다시 묻지 않는다. 틀린 키로 30분마다 25건씩(하루 1,000건 넘게) 실패 요청을 보내면 KRX 가 막을 수 있다
@@ -709,15 +714,24 @@ function krxPick(rows) {
     vkospi: vk ? numberOrNull(vk.SPOT_PRC) : null };
 }
 async function krxFill(key, now) {
-  const kept = { ...(intradayDays().get('krx') || {}) };
-  const want = [];
-  for (let i = 0; i < 35; i++) {
+  const kept = { ...krxKept() };
+  const from = kstDay(now - (KRX_SPAN - 1) * 86400000);
+  const save = () => {
+    try {
+      krxStore().set('days', Object.fromEntries(Object.keys(kept).filter((d) => d >= from).sort().map((d) => [d, kept[d]])));
+    } catch (e) {
+      console.warn('KRX 일별 저장 실패', e.message);
+    }
+  };
+  const want = []; // 최근 날부터 — 지표 화면 줄이 먼저 찬다
+  for (let i = 0; i < KRX_SPAN; i++) {
     const ms = now - i * 86400000;
     const wd = new Date(ms + 9 * 3600000).getUTCDay();
     if (wd !== 0 && wd !== 6 && !(kstDay(ms) in kept)) want.push({ day: kstDay(ms), old: i > 7 });
   }
   let error = null;
-  for (let i = 0; i < want.length; i += 3) { // 셋씩 — 사용자 스크립트처럼 한꺼번에 몰지 않는다
+  for (let i = 0; i < want.length && !krxDenied; i += 3) { // 셋씩 — 사용자 스크립트처럼 한꺼번에 몰지 않는다. 키가 거절되면 바로 멈춘다
+    if (i && i % 30 === 0) save(); // 처음 3년치를 받는 동안에도 받은 만큼 차트에 보이게(작은 파일이라 자주 써도 된다)
     await Promise.all(want.slice(i, i + 3).map(async ({ day, old }) => {
       try {
         const res = await netFetch(KRX_FUT_URL + day, { headers: { AUTH_KEY: key, 'User-Agent': 'Mozilla/5.0' } });
@@ -737,11 +751,13 @@ async function krxFill(key, now) {
     }));
   }
   krxError = error;
-  try {
-    intradayDays().set('krx', Object.fromEntries(Object.keys(kept).sort().slice(-60).map((d) => [d, kept[d]])));
-  } catch (e) {
-    console.warn('KRX 일별 저장 실패', e.message);
-  }
+  save();
+}
+// 차트(DAILY_ONLY '^K200OI' · '^VKOSPI') — 받아 둔 날마다 값 { date, value }. 네트워크를 쓰지 않는다(받기는 지표 화면이 뒤에서)
+function krxSeries(field) {
+  if (!krxKey()) throw new Error('KRX 인증키 없음 — 설정에서 넣는다');
+  const kept = krxKept();
+  return Object.keys(kept).sort().filter((d) => kept[d] && Number.isFinite(kept[d][field])).map((date) => ({ date, value: kept[date][field] }));
 }
 // 인증키 — 개인 키라 Electron safeStorage(Windows 는 사용자 계정으로 암호화)로 암호화해 설정 Store 의 'krxKey' 에만 둔다. STATE_KEYS 가
 // 아니라 state:get · 백업 · 복원에 실리지 않고, 렌더러에는 상태만 준다. 암호화를 못 쓰면 저장하지 않는다(평문 금지).
@@ -771,8 +787,7 @@ ipcMain.handle('krx:clear', () => {
 });
 // 설정 화면 상태 줄 — 키가 있는지, 받은 마지막 날, 마지막으로 받다 실패한 이유(키는 없다)
 ipcMain.handle('krx:status', () => {
-  let kept = {};
-  try { kept = intradayDays().get('krx') || {}; } catch { /* 파일을 못 읽으면 없는 것으로 */ }
+  const kept = krxKept();
   const last = Object.keys(kept).filter((d) => kept[d]).sort().pop() || null;
   return { configured: !!krxKey(), last, error: krxError };
 });
@@ -784,8 +799,7 @@ function krxDaily(now) {
     krxFillAt = now;
     krxFill(key, now).catch((e) => { krxError = e.message; });
   }
-  let kept = {};
-  try { kept = intradayDays().get('krx') || {}; } catch { /* 파일을 못 읽으면 빈 목록 */ }
+  const kept = krxKept();
   const days = Object.keys(kept).filter((d) => kept[d]).sort().slice(-KRX_DAYS).map((date) => ({ date, ...kept[date] }));
   return { days, error: days.length ? null : krxError };
 }
@@ -842,7 +856,9 @@ const fearGreedDays = async (now) => (await loadFearGreed(now)).rows;
 
 // 지표 화면의 줄 중 날마다 값 하나만 있는 것의 차트(앱이 붙인 기호, 2026-11-03 사용자 요청) — 기호 → 날마다의 { date, value }.
 // 야후 · 네이버에는 없다. 일봉(1M · 3M · 1Y · 3Y)과 전체만 — 분봉이 없다(yf:chart).
-const DAILY_ONLY = { '^FNG': fearGreedDays, '^HYOAS': (now) => fredHyOas(now, true), '^T10Y2Y': (now) => fredCurve(now, true) };
+const DAILY_ONLY = { '^FNG': fearGreedDays, '^HYOAS': (now) => fredHyOas(now, true), '^T10Y2Y': (now) => fredCurve(now, true),
+  // KRX 일별(2026-12-03 사용자) — 코스피200 선물 미결제약정(전체 월물 합) · VKOSPI, 받아 둔 3년치(krxSeries, 네트워크 없음)
+  '^K200OI': async () => krxSeries('oiAll'), '^VKOSPI': async () => krxSeries('vkospi') };
 
 // 장중 수급(지표 화면의 '코스피 장중 수급' 묶음, 2026-10-30 사용자 요청) — 다음 금융. 네이버 수급(trend?bizdate=)은 날짜마다 값 하나라
 // 장중 흐름이 없다. 2026-10-30 브라우저에서 확인한 주소 셋을 함께 받는다(하나가 실패하면 그것만 null, 셋 다면 실패):

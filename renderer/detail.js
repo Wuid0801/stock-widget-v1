@@ -130,7 +130,8 @@ function renderUpdated() {
     ? `${p(fetched.getHours())}:${p(fetched.getMinutes())}:${p(fetched.getSeconds())}` : '';
   const fallback = q && !q.error && q.price != null && q.live === false;
   // 야후는 국내 종목 · 지수만 20분 늦다. 미국 종목은 늦지 않지만 정규장 가격뿐이라 세션을 모른다.
-  const delayed = fallback && !isOverseas(state.selected);
+  // KRX 일별(미결제약정 · VKOSPI)처럼 사고팔 것이 아닌 날마다 값은 지연 시세가 아니다
+  const delayed = fallback && !isOverseas(state.selected) && !INDICES.find((i) => i.symbol === state.selected)?.notTraded;
   // 야후까지 실패해 캐시 값을 보이는 중이면 시각은 실제로 받은 때다(fetchedAt) — 지금 시각을 붙이면
   // 몇 시간 묵은 가격이 정상적인 20분 지연 시세처럼 보인다.
   const stale = fallback && q.stale;

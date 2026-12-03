@@ -13,6 +13,7 @@ const curOf = (symbol) => (isIndex(symbol) ? INDICES.find((i) => i.symbol === sy
 const money = (v, cur) => {
   if (v == null) return '—';
   if (!cur || cur === 'KRW') return fmt(v);
+  if (cur === '계약') return Math.round(v).toLocaleString('ko-KR'); // 선물 미결제약정(INDICES '^K200OI') — 계약 수
   const digits = cur === '%' ? 3 : 2;
   return v.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 };
