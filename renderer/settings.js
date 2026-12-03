@@ -225,11 +225,33 @@ function openAlerts() {
   renderAlerts();
   renderMaChips();
   renderIndChips(); // 지금 기간에 맞춰 흐리게
+  renderKrx().catch(console.error); // KRX 인증키 상태
   // 차트만 보기는 차트 위 버튼이라 설정에서는 보이지 않는다 — 켜 놓고 칩을 켜면 아무것도 안 그려져 이유를 적는다
   document.getElementById('plainHint').hidden = !state.plainChart;
 }
 
 const closeAlerts = () => closePanel(alertsEl);
+
+// --- KRX Open API 인증키(2026-12-02 사용자: 위젯에서 입력) ----------------------------------------------
+// 지표 화면의 선물 미결제약정 · VKOSPI 줄을 켠다. 키는 main 이 암호화해 이 PC 에만 둔다(krx:set) — 렌더러는 넣는 순간만 글자를 갖고,
+// 저장하면 칸을 비운다. 상태(krx:status)에는 키가 없다.
+async function renderKrx(note = '') {
+  const s = await api.krxStatus();
+  document.getElementById('krxMsg').textContent = note || (!s.configured ? '키 없음 — 선물 미결제약정 · VKOSPI 줄이 없습니다'
+    : s.error ? `실패: ${s.error}` : s.last ? `저장됨 · ${mmdd(s.last)} 값까지 받음` : '저장됨 — 지표 화면을 열면 받습니다');
+}
+
+async function saveKrx() {
+  const field = document.getElementById('krxKey');
+  const r = await api.krxSet(field.value);
+  if (r.ok) field.value = '';
+  await renderKrx(r.ok ? '' : `저장하지 못했습니다 (${r.error})`);
+}
+
+async function clearKrx() {
+  await api.krxClear();
+  await renderKrx();
+}
 
 // --- 설정 백업 ---------------------------------------------------------------------
 // 설정 패널 맨 아래의 내보내기 · 불러오기. 파일 창 · 확인 창 · 파일 검증은 main 이 맡는다(backup:export · backup:import).

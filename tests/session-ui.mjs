@@ -66,6 +66,7 @@ function harness(extra = []) {
     loadEvents: async () => {}, // 갱신이 부르는 관심종목 일정 — 진짜는 extra 로
     loadDaumInfo: async () => {}, // 갱신이 부르는 관심종목 위험 상태 · 52주(다음 금융) — 진짜는 extra 로
     revealRow: () => {}, // 목록 밖에서 고른 줄을 보이게 스크롤(watchlist.js) — 화면이 없는 하네스는 할 일이 없다, 진짜는 extra 로
+    renderKrx: async () => {}, // 설정을 열 때 KRX 인증키 상태 줄(settings.js) — 진짜는 extra 로
     cssVar: (n) => n, // 0 · 값 없음의 색(plColor) — 화면이 없는 하네스에서는 변수 이름 그대로
   });
   const names = ['quoteSession', 'tradingState', 'isDomestic', 'isUs', 'isOverseas', 'pollingIsOpen', 'priceSessionOf',
@@ -2181,6 +2182,43 @@ await test('settings: a hint says plain chart is on; opening also redraws the in
   assert.ok(run('sortBefore') === null && notes.at(-1) === '', '열 때 지난 정렬 안내 · 되돌리기를 비운다(그 사이 종목이 바뀔 수 있다)');
 });
 
+// KRX Open API 인증키(2026-12-02 사용자: 위젯에서 입력) — main 이 암호화해 둔다(krx:set). 렌더러는 넣는 순간만 글자를 갖고 저장하면 칸을 비운다.
+// 상태 줄(krx:status)에는 키가 없다 — 키가 있는지, 받은 마지막 날, 받다 실패한 이유.
+await test('settings: the KRX key field is emptied after saving, kept on failure, and the status line names the state', async () => {
+  const { c, run, elements } = harness(['renderKrx', 'saveKrx', 'clearKrx']);
+  run(formatting);
+  let status = { configured: false, last: null, error: null };
+  const sent = [];
+  Object.assign(c.api, {
+    krxStatus: async () => status,
+    krxSet: async (k) => { sent.push(k); if (k === 'bad') return { ok: false, error: '인증키를 확인해 주세요' };
+      status = { ...status, configured: true }; return { ok: true }; },
+    krxClear: async () => { status = { configured: false, last: null, error: null }; return { ok: true }; },
+  });
+  const field = c.document.getElementById('krxKey');
+  const msg = () => elements.get('krxMsg').textContent;
+  await c.renderKrx();
+  assert.equal(msg(), '키 없음 — 선물 미결제약정 · VKOSPI 줄이 없습니다');
+  field.value = 'bad';
+  await c.saveKrx();
+  assert.equal(msg(), '저장하지 못했습니다 (인증키를 확인해 주세요)');
+  assert.equal(field.value, 'bad', '실패하면 고칠 수 있게 칸을 그대로 둔다');
+  field.value = 'KEY1';
+  await c.saveKrx();
+  assert.equal(sent.at(-1), 'KEY1');
+  assert.equal(field.value, '', '저장하면 칸을 비운다');
+  assert.equal(msg(), '저장됨 — 지표 화면을 열면 받습니다');
+  status = { configured: true, last: '20261201', error: null };
+  await c.renderKrx();
+  assert.equal(msg(), '저장됨 · 12/01 값까지 받음');
+  status = { configured: true, last: null, error: 'HTTP 401' };
+  await c.renderKrx();
+  assert.equal(msg(), '실패: HTTP 401');
+  await c.clearKrx();
+  assert.equal(msg(), '키 없음 — 선물 미결제약정 · VKOSPI 줄이 없습니다');
+  assert.ok(!msg().includes('KEY1'));
+});
+
 // 차트만 보기: 버튼 하나로 덧그림(이동평균 · 보조 지표 · 교차 · 가로선 · 기간 배지)을 다 끈다.
 // 칩 설정은 그대로라 다시 누르면 돌아온다. 가격과 거래량 막대는 남는다.
 await test('plain chart: one switch hides every overlay and keeps price and volume; switching back restores them', async () => {
@@ -3930,6 +3968,36 @@ await test('market panel: KOSPI 200 futures says 20분 지연 and opens its char
   // 국내 묶음 순서: 코스피 · 코스닥 · 코스피200 · 선물 · 베이시스 · 현물 수급 · 선물 수급
   assert.deepEqual([...html.matchAll(/data-key="([^"]+)"/g)].map((m) => m[1]).slice(0, 7),
     ['KOSPI', 'KOSDAQ', 'KPI200', 'FUT', 'BASIS', 'SPOT', 'FUTFLOW']);
+});
+
+// KRX 일별(2026-12-02 사용자) — 코스피200 선물 미결제약정(국내 묶음, 외국인 선물 바로 아래) · VKOSPI(심리 묶음, VIX 바로 아래). 앞 거래일까지의
+// 확정 값. 키(KRX_API_KEY)가 없으면(krx null) 줄이 없다. 툴팁에 출처 "KRX 통계정보"(KRX Open API 약관).
+await test('market panel: KRX daily open interest and VKOSPI rows appear only with a KRX key', () => {
+  const h = marketHarness();
+  h.run(EXTRAS);
+  let keys = [...h.c.marketHtml().matchAll(/data-key="([^"]+)"/g)].map((m) => m[1]);
+  assert.ok(!keys.includes('OI') && !keys.includes('VKOSPI'), '키가 없으면 줄이 없다');
+  const days = Array.from({ length: 21 }, (_, i) => ({ date: `202611${String(i + 1).padStart(2, '0')}`, oi: 170000 + i * 100, oiAll: 180000 + i * 1000, vkospi: 50 + i * 0.5 }));
+  h.run(`marketExtras.d.krx = { days: ${JSON.stringify(days)}, error: null };`);
+  const html = h.c.marketHtml();
+  keys = [...html.matchAll(/data-key="([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(keys[keys.indexOf('FUTFLOW') + 1], 'OI', '외국인 선물 바로 아래');
+  assert.equal(keys[keys.indexOf('VIX') + 1], 'VKOSPI', 'VIX 바로 아래');
+  const oi = keyRow(html, 'OI');
+  assert.match(oi, /<span class="mname">선물 미결제약정<\/span><span class="mnote">11\/21 확정<\/span>/);
+  assert.match(oi, /<span class="mval">200,000계약<\/span>/, '전체 월물 합(만기 때 근월물이 빠져도 이어진다)');
+  assert.match(oi, /<span class="rpct" style="color:#e24b4a">\+1,000<\/span>/, '전일 대비');
+  assert.match(oi, /<span class="md5"[^>]*>\+5,000<\/span>/, '5거래일 전 대비');
+  assert.match(oi, /class="mspark"/);
+  assert.match(html, /data-key="OI" title="[^"]*근월물 172,000계약[^"]*KRX 통계정보/, '툴팁에 근월물과 출처');
+  const vk = keyRow(html, 'VKOSPI');
+  assert.match(vk, /<span class="mval">60\.00<\/span>/);
+  assert.match(vk, /<span class="rpct" style="color:#e24b4a">\+0\.50<\/span>/);
+  assert.match(vk, /<span class="md5"[^>]*>\+2\.50<\/span>/);
+  assert.match(html, /data-key="VKOSPI" title="[^"]*KRX 통계정보/);
+  // 받지 못했으면 — 와 그 이유
+  h.run("marketExtras.d.krx = { days: [], error: 'HTTP 401' };");
+  assert.match(keyRow(h.c.marketHtml(), 'OI'), />실패 · HTTP 401<\/span>/);
 });
 
 // CNN 공포 · 탐욕(2026-11-03 사용자 요청) — 위험 · 자금 묶음의 VIX 바로 아래. 값은 점수, 오늘 등락은 전일 종가 대비 · 5일 변화

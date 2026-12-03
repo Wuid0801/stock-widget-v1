@@ -284,13 +284,14 @@ const RANK_TABS = {
 // FUT 코스피200 선물 · KPI200 코스피200 현물도 처음에는 이쪽(차트 없는 줄)이었다 — 2026-10-30 부터 INDICES.
 // 장중 수급(INTRA_*, 다음 금융 — 2026-10-30)은 주체별 한 줄이다(사용자가 고름).
 const INTRADAY_GROUP = '코스피 장중 수급'; // 현물 · 프로그램이 코스피 기준이라(코스닥 없음) 이름에 — 사용자 요청
+// OI(코스피200 선물 미결제약정) · VKOSPI 는 KRX 일별(2026-12-02 사용자) — 키(KRX_API_KEY)가 있을 때만 그린다(KRX_ROWS).
 const MARKET_GROUPS = [
-  ['국내', ['KOSPI', 'KOSDAQ', 'KPI200', 'FUT', 'BASIS', 'SPOT', 'FUTFLOW']],
+  ['국내', ['KOSPI', 'KOSDAQ', 'KPI200', 'FUT', 'BASIS', 'SPOT', 'FUTFLOW', 'OI']],
   [INTRADAY_GROUP, ['INTRA_FOREIGN', 'INTRA_INDIV', 'INTRA_INST', 'INTRA_PENSION', 'INTRA_CORP', 'INTRA_PROGRAM']],
   ['미국', ['NASDAQ', 'SPX', 'NQ', 'SOX']],
   // 예전 '위험 · 자금' 한 묶음 — 줄이 늘어(FEARGREED CNN 공포 · 탐욕 · CURVE 장단기 금리차 · DXY 달러 인덱스 · 원자재) 성격대로
   // 나눴다(2026-11-03 사용자 요청: 읽기 쉽게)
-  ['심리', ['VIX', 'FEARGREED']],
+  ['심리', ['VIX', 'VKOSPI', 'FEARGREED']],
   ['금리 · 신용', ['US10Y', 'CURVE', 'HYOAS']],
   ['환율', ['USDKRW', 'JPYKRW', 'DXY']],
   ['원자재', ['WTI', 'BRENT', 'GOLD', 'COPPER']],
@@ -298,7 +299,9 @@ const MARKET_GROUPS = [
 // 지표 화면에만 있는 줄의 이름(INDICES 밖의 키)
 const MARKET_EXTRA_NAMES = { BASIS: '베이시스', SPOT: '외국인 현물', FUTFLOW: '외국인 선물', HYOAS: '미국 HY OAS', FEARGREED: 'CNN 공포·탐욕',
   CURVE: '미국 장단기 금리차',
-  INTRA_FOREIGN: '외국인', INTRA_INDIV: '개인', INTRA_INST: '기관', INTRA_PENSION: '연기금', INTRA_CORP: '기타법인', INTRA_PROGRAM: '프로그램' };
+  INTRA_FOREIGN: '외국인', INTRA_INDIV: '개인', INTRA_INST: '기관', INTRA_PENSION: '연기금', INTRA_CORP: '기타법인', INTRA_PROGRAM: '프로그램',
+  OI: '선물 미결제약정', VKOSPI: 'VKOSPI' };
+const KRX_ROWS = new Set(['OI', 'VKOSPI']); // KRX 일별 줄 — market:extras 의 krx 가 null(키 없음)이면 그리지 않는다
 // CNN 공포 · 탐욕의 단계(응답의 rating) → 한글. 모르는 값은 그대로 적는다.
 const FEARGREED_LABEL = { 'extreme fear': '극단적 공포', fear: '공포', neutral: '중립', greed: '탐욕', 'extreme greed': '극단적 탐욕' };
 // 장중 수급 줄 → market:extras intraday 의 주체 필드. 프로그램은 필드가 아니라 현물 값 하나(intraday.program)다.

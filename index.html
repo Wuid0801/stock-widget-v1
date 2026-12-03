@@ -491,6 +491,12 @@
   .brow .bmsg { flex: 1 1 100%; font-size: 9.5px; color: var(--mute); line-height: 1.4; overflow-wrap: anywhere; }
   .brow .bmsg:not(:empty) { margin-top: 4px; }
   #groupSeg { margin-left: 0; } /* 제목 아래 왼쪽부터 — .seg 는 보통 줄 오른쪽 끝에 붙는다 */
+  /* KRX 인증키 칸(가려 쓴다) */
+  .krxrow { display: flex; padding: 2px 11px 2px; }
+  .krxrow input {
+    flex: 1 1 0; min-width: 0; background: var(--chip-2); border: 0; border-radius: 5px; color: var(--text);
+    font-size: 10px; padding: 3px 6px; font-family: inherit;
+  }
   #sortBtns { row-gap: 4px; }
   #sortUndo { background: none; border: 0; padding: 0 0 0 4px; color: var(--accent); font-size: 9px; cursor: pointer; }
   #sortUndo[hidden] { display: none; }
@@ -958,6 +964,17 @@
         <div id="alertRows"></div>
         <div class="sect">보유 종목 <span class="sechint">수량 · 평단가</span></div>
         <div id="holdRows"></div>
+        <!-- KRX Open API 인증키(선택) — main 이 암호화해 이 PC 에만 둔다. 저장하면 칸을 비운다 -->
+        <div class="sect">KRX Open API <span class="sechint">선택 · 선물 미결제약정 · VKOSPI</span></div>
+        <div class="krxrow">
+          <input type="password" id="krxKey" autocomplete="off" spellcheck="false" placeholder="인증키" aria-label="KRX Open API 인증키" />
+        </div>
+        <div class="brow">
+          <button type="button" id="krxSave">저장</button>
+          <button type="button" id="krxClear">지우기</button>
+          <span class="bmsg" id="krxMsg"></span>
+        </div>
+        <div class="ohint">한국거래소 Open API 인증키입니다('선물 일별매매정보' 이용 신청 필요). 이 PC 에만 암호화해 두고 백업 파일에는 넣지 않습니다.</div>
         <!-- 설정 백업 · 복원 — 파일 창 · 확인 창은 main 이 띄운다 -->
         <div class="sect">백업 <span class="sechint">관심종목 · 보유 · 목표가 · 화면 설정</span></div>
         <div class="brow">

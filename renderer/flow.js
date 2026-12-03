@@ -28,6 +28,16 @@ function loadFlowHistory(view = null) {
     () => (stock ? api.stockFlowHistory(view.symbol, STOCK_FLOW_RANGES[view.range]) : api.flowHistory()), renderFlow);
 }
 
+// 수급 창의 코스피 선(2026-12-02 사용자: 장중에 외국인 · 프로그램이 시장을 끌어올리는지) — 각 줄의 시각 앞(또는 같은 시각)의 마지막
+// 지수 1분 값. 앞에 값이 없으면 null(선물 08:45~ 의 현물 장 전 칸).
+function indexLine(rows, kospi) {
+  return rows.map((row) => {
+    let v = null;
+    for (const k of kospi) if (k.t <= row.t) v = k.close;
+    return v;
+  });
+}
+
 function flowData(view, data) {
   const stock = view.kind === 'stock';
   const intraday = view.kind === 'intraday';
@@ -39,7 +49,7 @@ function flowData(view, data) {
   const output = {
     title: program ? '프로그램 매매 일별 · 코스피' : stock ? `${view.name || '종목'} 투자자별 수급` : intraday
       ? `${subject} · ${future ? '코스피200 선물' : '코스피 현물'}` : `${FLOW_WHO[who]} ${future ? '선물' : '현물'} 일별 수급`,
-    unit: stock ? '주' : '억 원', labels: [], dates: [], datasets: [], note: '', error: null,
+    unit: stock ? '주' : '억 원', labels: [], dates: [], datasets: [], note: '', error: null, index: null,
   };
   if (!data) return output;
   if (!data.ok) { output.error = data.error || '조회 실패'; return output; }
@@ -74,6 +84,8 @@ function flowData(view, data) {
     return { label: stock ? `${['외국인', '기관', '개인'][index]}${cumulative ? ' 누적' : ''}` : intraday ? subject : program ? '프로그램' : FLOW_WHO[who],
       data: shown.map((row) => (Number.isFinite(row[key]) ? (cumulative ? (sum += row[key]) : row[key]) : null)) };
   });
+  const kospi = intraday && Array.isArray(data.kospiMin) ? data.kospiMin.filter((k) => Number.isFinite(k?.t) && k.close > 0) : [];
+  if (kospi.length) output.index = { label: '코스피', data: indexLine(shown, kospi) };
   const last = output.dates[output.dates.length - 1];
   output.note = program ? '일별 순매수(차익 · 비차익 합) · 억 원 · 다음 금융 · 앱이 마감 뒤 모아 둔 날만 · 잠정은 오늘 장중 값'
     : stock ? (months ? '기간 첫날부터 더한 누적 순매수 · 주(KRX) · 네이버 · 장중 실시간 수급이 아닙니다'
@@ -140,7 +152,7 @@ function renderFlow() {
   // 지난 날을 골랐으면 모아 둔 그날 것을 그린다 — 받는 중 · 실패 표시는 오늘 것의 상태라 보이지 않는다
   const past = flowView.kind === 'intraday' && flowView.day && intradayPast && intradayPast.days ? intradayPast.days[flowView.day] : null;
   const loading = !past && (long ? flowHistLoading.has(histKey) : stock ? metricsLoading.has(flowView.symbol) : marketLoading);
-  const model = flowData(flowView, past ? { ok: true, intraday: past } : flowView.kind === 'program' ? programData(cached && cached.d) : cached && cached.d);
+  const model = flowData(flowView, past ? { ok: true, intraday: past, kospiMin: past.kospi } : flowView.kind === 'program' ? programData(cached && cached.d) : cached && cached.d);
   const failure = model.error || !past && cached && cached.error;
   const title = document.getElementById('flowTitle');
   title.textContent = model.title;
@@ -180,7 +192,8 @@ function renderFlow() {
       ...(bar && series.data.length > 30 ? { barPercentage: 1, categoryPercentage: 1 } : {}),
       borderWidth: bar ? 0 : 1.5, pointRadius: series.data.length === 1 ? 3 : 1,
       pointHoverRadius: 3, spanGaps: false,
-    })) },
+    })).concat(model.index && !bar ? [{ label: model.index.label, data: model.index.data, yAxisID: 'yIdx', borderColor: cssVar('--mute'),
+      backgroundColor: cssVar('--mute'), borderWidth: 1, pointRadius: 0, pointHoverRadius: 2, spanGaps: true }] : []) },
     options: {
       responsive: true, maintainAspectRatio: false, animation: false,
       interaction: { mode: 'index', intersect: false },
@@ -188,7 +201,9 @@ function renderFlow() {
         legend: { display: !bar, labels: { color: cssVar('--text'), boxWidth: 12, font: { size: 10 } } },
         tooltip: { callbacks: {
           title: (items) => items.length ? model.dates[items[0].dataIndex] : '',
-          label: (item) => `${item.dataset.label}: ${item.parsed.y > 0 ? '+' : ''}${item.parsed.y.toLocaleString('ko-KR', { maximumFractionDigits: stock ? 0 : 1 })} ${model.unit}`,
+          label: (item) => (item.dataset.yAxisID === 'yIdx'
+            ? `${item.dataset.label}: ${item.parsed.y.toLocaleString('ko-KR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+            : `${item.dataset.label}: ${item.parsed.y > 0 ? '+' : ''}${item.parsed.y.toLocaleString('ko-KR', { maximumFractionDigits: stock ? 0 : 1 })} ${model.unit}`),
         } },
       },
       scales: {
@@ -198,6 +213,9 @@ function renderFlow() {
           ticks: { color: cssVar('--mute'), font: { size: 9 },
             callback: (value) => value.toLocaleString('ko-KR', { notation: 'compact', maximumFractionDigits: 1 }) },
         },
+        // 코스피(오른쪽) — 수급과 단위가 달라 축을 따로. 격자는 왼쪽 축 것만
+        ...(model.index && !bar ? { yIdx: { position: 'right', grid: { display: false },
+          ticks: { color: cssVar('--mute'), font: { size: 9 }, maxTicksLimit: 4 } } } : {}),
       },
     },
   });

@@ -12,7 +12,9 @@ const check = (t, c, x = '') => { if (!c) fails++; console.log(`${c ? 'OK  ' : '
   const main = fs.readFileSync(new URL('../main.js', import.meta.url), 'utf8');
   // 설정 파일만 읽고 쓴다 · 공시 원문 · 뉴스는 기본 브라우저에 맡긴다(dart:open · news:open — 요청을 보내지 않는다) · 모아 둔 장중 수급 파일을 읽는다 ·
   // 홈페이지 열기(corp:open)가 묻는 회사 정보는 종목 지표(국내) 점검과 같은 곳이고 여는 것은 브라우저다
-  const local = new Set(['state:get', 'state:set', 'backup:export', 'backup:import', 'dart:open', 'news:open', 'corp:open', 'market:intradayPast']);
+  // KRX 인증키 넣기 · 지우기 · 상태(krx:*)는 설정 · 모아 둔 파일만 쓴다
+  const local = new Set(['state:get', 'state:set', 'backup:export', 'backup:import', 'dart:open', 'news:open', 'corp:open', 'market:intradayPast',
+    'krx:set', 'krx:clear', 'krx:status']);
   const names = [...main.matchAll(/ipcMain\.handle\('([^']+)'/g)].map((m) => m[1]).filter((n) => !local.has(n));
   const called = CHECKS.map((c) => c.call.toString()).join('\n');
   const missing = names.filter((n) => !called.includes(`h['${n}']`));

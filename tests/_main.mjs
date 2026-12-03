@@ -21,6 +21,7 @@ export function loadMain({ globals = {}, electron = {}, store = class { get() {}
     BrowserWindow: class {}, screen: {}, globalShortcut: {}, Notification: {},
     ipcMain: { handle: (name, fn) => { handlers[name] = fn; }, on() {} },
     net: { fetch: globals.fetch || fetch },
+    safeStorage: { isEncryptionAvailable: () => false }, // KRX 인증키 암호화 — 기본은 못 쓰는 환경(키를 저장하지 않는다)
     ...electron,
   };
   const modules = { electron: fake, 'electron-store': store, fs, path, './quote-session.cjs': quoteSession, './indicators.js': indicators };

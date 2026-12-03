@@ -2,7 +2,7 @@
 // 역할: 프레임리스/반투명/항상위 위젯 창 생성, 창 상태 저장·복원,
 //       Yahoo Finance chart API 프록시(렌더러는 CORS 때문에 직접 호출 불가).
 
-const { app, BrowserWindow, ipcMain, screen, globalShortcut, Notification, Menu, dialog, session, net, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, screen, globalShortcut, Notification, Menu, dialog, session, net, shell, safeStorage } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const Store = require('electron-store');
@@ -685,6 +685,111 @@ async function naverMinuteCloses(path, now) {
   }).filter((r) => Number.isFinite(r.t) && r.close > 0).sort((a, b) => a.t - b.t);
 }
 
+// KRX 일별(2026-12-02 사용자) — 코스피200 선물 미결제약정 · VKOSPI. KRX Open API '선물 일별매매정보'(drv/fut_bydd_trd)로, 인증키는 사용자가
+// 설정에서 넣는다(krx:set, 주문은 못 하는 조회 키 — 키가 없으면 묻지 않고 지표 화면에 그 줄이 없다). 하루 확정 값이라 장중 값이 아니다.
+// 지난 날은 바뀌지 않아 지난 장중 수급 파일(intraday.json 의 krx: { YYYYMMDD: { oi, oiAll, vkospi } | null(휴장일) })에 두고, 받는 동안
+// 지표 화면을 기다리게 하지 않는다(받은 만큼 다음 갱신에 보인다). 최근 7일 안의 빈 응답은 '아직 안 올라옴'일 수 있어 두지 않고 30분 뒤 다시
+// 묻는다 — 그보다 앞의 빈 날은 휴장일로 둔다. 칸은 사용자의 krx-data/krx_futures.py 와 같다(11/27 원본으로 확인).
+const KRX_FUT_URL = 'https://data-dbg.krx.co.kr/svc/apis/drv/fut_bydd_trd?basDd=';
+const KRX_TTL = 30 * 60000;
+const KRX_DAYS = 25; // 미니 선 20일 + 5거래일 전 비교
+let krxFillAt = -Infinity;
+let krxError = null;
+// 키가 거절됐다(401 · 403) — 키를 바꿀 때까지 다시 묻지 않는다. 틀린 키로 30분마다 25건씩(하루 1,000건 넘게) 실패 요청을 보내면 KRX 가 막을 수 있다
+let krxDenied = false;
+// 그날 행 → { oi(근월물), oiAll(코스피200 선물 전체 월물), vkospi } — 정규장 행만, 스프레드(SP) · 야간은 뺀다. 근월물 = 결제월이 가장 이른 것
+function krxPick(rows) {
+  const reg = rows.filter((r) => r?.MKT_NM === '정규');
+  const month = (r) => (/ F (\d{6})/.exec(String(r?.ISU_NM ?? '')) || [])[1];
+  const fut = reg.filter((r) => r.PROD_NM === '코스피200 선물' && month(r));
+  if (!fut.length) return null;
+  const front = fut.reduce((a, b) => (month(b) < month(a) ? b : a));
+  const vk = reg.find((r) => r.PROD_NM === '변동성지수 선물');
+  return { oi: numberOrNull(front.ACC_OPNINT_QTY), oiAll: fut.reduce((s, r) => s + (numberOrNull(r.ACC_OPNINT_QTY) || 0), 0),
+    vkospi: vk ? numberOrNull(vk.SPOT_PRC) : null };
+}
+async function krxFill(key, now) {
+  const kept = { ...(intradayDays().get('krx') || {}) };
+  const want = [];
+  for (let i = 0; i < 35; i++) {
+    const ms = now - i * 86400000;
+    const wd = new Date(ms + 9 * 3600000).getUTCDay();
+    if (wd !== 0 && wd !== 6 && !(kstDay(ms) in kept)) want.push({ day: kstDay(ms), old: i > 7 });
+  }
+  let error = null;
+  for (let i = 0; i < want.length; i += 3) { // 셋씩 — 사용자 스크립트처럼 한꺼번에 몰지 않는다
+    await Promise.all(want.slice(i, i + 3).map(async ({ day, old }) => {
+      try {
+        const res = await netFetch(KRX_FUT_URL + day, { headers: { AUTH_KEY: key, 'User-Agent': 'Mozilla/5.0' } });
+        if (res.status === 401 || res.status === 403) {
+          krxDenied = true;
+          error = `HTTP ${res.status} — 인증키나 '선물 일별매매정보' 이용 신청을 확인해 주세요`;
+          return;
+        }
+        if (!res.ok) { error = `HTTP ${res.status}`; return; }
+        const j = await res.json();
+        const v = krxPick(Array.isArray(j?.OutBlock_1) ? j.OutBlock_1 : []);
+        if (v) kept[day] = v;
+        else if (old) kept[day] = null;
+      } catch (e) {
+        error = e.message;
+      }
+    }));
+  }
+  krxError = error;
+  try {
+    intradayDays().set('krx', Object.fromEntries(Object.keys(kept).sort().slice(-60).map((d) => [d, kept[d]])));
+  } catch (e) {
+    console.warn('KRX 일별 저장 실패', e.message);
+  }
+}
+// 인증키 — 개인 키라 Electron safeStorage(Windows 는 사용자 계정으로 암호화)로 암호화해 설정 Store 의 'krxKey' 에만 둔다. STATE_KEYS 가
+// 아니라 state:get · 백업 · 복원에 실리지 않고, 렌더러에는 상태만 준다. 암호화를 못 쓰면 저장하지 않는다(평문 금지).
+function krxKey() {
+  const b64 = store.get('krxKey');
+  if (!b64 || !safeStorage?.isEncryptionAvailable()) return '';
+  try { return safeStorage.decryptString(Buffer.from(b64, 'base64')); } catch { return ''; }
+}
+// 키는 보이는 ASCII 글자만(공백 · 줄바꿈 · 한글 없이) — 그런 글자가 섞이면 요청 머리글로 보낼 때 Node 가 그 값을 담은 오류를 내 상태 줄에
+// 키가 그대로 보일 수 있었다(2026-12-03 보안 점검). KRX 인증키는 영문 · 숫자다.
+const KRX_KEY_RE = /^[\x21-\x7E]{1,200}$/;
+ipcMain.handle('krx:set', (_e, value) => {
+  const key = typeof value === 'string' ? value.trim() : '';
+  if (!KRX_KEY_RE.test(key)) return { ok: false, error: '인증키를 확인해 주세요' };
+  if (!safeStorage?.isEncryptionAvailable()) return { ok: false, error: '이 PC 에서 암호화를 쓸 수 없어 저장하지 않았습니다' };
+  store.set('krxKey', safeStorage.encryptString(key).toString('base64'));
+  krxFillAt = -Infinity; // 새 키로 다음 지표 갱신에 바로 받는다
+  krxError = null;
+  krxDenied = false;
+  return { ok: true };
+});
+ipcMain.handle('krx:clear', () => {
+  store.delete('krxKey');
+  krxError = null;
+  krxDenied = false;
+  return { ok: true };
+});
+// 설정 화면 상태 줄 — 키가 있는지, 받은 마지막 날, 마지막으로 받다 실패한 이유(키는 없다)
+ipcMain.handle('krx:status', () => {
+  let kept = {};
+  try { kept = intradayDays().get('krx') || {}; } catch { /* 파일을 못 읽으면 없는 것으로 */ }
+  const last = Object.keys(kept).filter((d) => kept[d]).sort().pop() || null;
+  return { configured: !!krxKey(), last, error: krxError };
+});
+
+function krxDaily(now) {
+  const key = krxKey();
+  if (!key) return null;
+  if (!krxDenied && now - krxFillAt >= KRX_TTL) {
+    krxFillAt = now;
+    krxFill(key, now).catch((e) => { krxError = e.message; });
+  }
+  let kept = {};
+  try { kept = intradayDays().get('krx') || {}; } catch { /* 파일을 못 읽으면 빈 목록 */ }
+  const days = Object.keys(kept).filter((d) => kept[d]).sort().slice(-KRX_DAYS).map((date) => ({ date, ...kept[date] }));
+  return { days, error: days.length ? null : krxError };
+}
+
 // FRED CSV 'observation_date,<id>' 아래 '날짜,값'. 휴일은 값이 비고(또는 '.') 건너뛴다. 최근 60개(all 이면 받은 전부 — 차트).
 // 미국 HY OAS(BAMLH0A0HYM2, 약 3년치) · 장단기 금리차(T10Y2Y — 10년 − 2년, 2026-11-03 사용자 요청)를 같은 길로 받는다.
 // Electron net.fetch(Chromium 네트워크)로 받고 User-Agent 는 그대로 둔다. Electron 44(10/29 올림) 안의 Node fetch 는 FRED(앞단
@@ -797,7 +902,7 @@ const INTRADAY_DONE = '1600'; // 선물이 15:45 에 끝난다 — 이 뒤에 �
 let intradayStore = null;
 const intradayDays = () => (intradayStore ||= new Store({ cwd: storeOptions.cwd, name: 'intraday', clearInvalidConfig: true }));
 const intradayKept = {}; // 'spot' | 'fut' → 마지막으로 둔 줄의 시각 — 같으면 파일을 다시 읽고 쓰지 않는다
-function keepIntraday(it, now) {
+async function keepIntraday(it, now) {
   const done = (day) => day !== kstDay(now) || kstClock(now) >= INTRADAY_DONE; // 오늘 장중 것은 아직 다 차지 않았다
   try {
     const fresh = ['spot', 'fut'].map((venue) => {
@@ -809,6 +914,13 @@ function keepIntraday(it, now) {
     if (fresh.length) {
       const days = { ...(intradayDays().get('days') || {}) };
       for (const f of fresh) days[f.day] = { ...days[f.day], [f.venue]: f.rows };
+      // 그날 코스피 1분 종가 — 수급 창의 지난 날에도 코스피 선(2026-12-02 사용자). 네이버 지수 분봉은 날짜로 묻는다. 현물 줄을 둘 때
+      // 한 번 — 못 받으면 그날은 선 없이 두고 다시 묻지 않는다(현물 · 선물은 그대로 둔다)
+      for (const f of fresh) {
+        if (f.venue !== 'spot' || days[f.day].kospi) continue;
+        const kospi = await naverMinuteCloses('KOSPI', f.last).catch(() => null);
+        if (kospi && kospi.length) days[f.day] = { ...days[f.day], kospi };
+      }
       intradayDays().set('days', Object.fromEntries(Object.keys(days).sort().slice(-INTRADAY_KEEP).map((d) => [d, days[d]])));
       for (const f of fresh) intradayKept[f.venue] = f.last;
     }
@@ -832,7 +944,7 @@ async function captureIntraday() {
   if (!night || night === intradayNight) return;
   try {
     const it = await daumIntraday();
-    keepIntraday(it, now);
+    await keepIntraday(it, now);
     if (it.spot && it.spot.length && it.fut && it.fut.length) intradayNight = night;
   } catch (e) {
     console.warn('지난 장중 수급 받기 실패', e.message);
@@ -921,15 +1033,17 @@ ipcMain.handle('market:extras', async () => {
   const parts = await Promise.allSettled([flows('KOSPI'), flows('FUT'), kospi, naverIndexCloses('FUT', now), fredHyOas(now),
     naverIndexCloses('KPI200', now), // 코스피200 현물 일별 종가 — 5일 변화 · 날마다의 베이시스(선물 종가 - 현물 종가)
     naverMinuteCloses('KPI200', now), // 오늘 1분 종가 — 장중 베이시스를 20분 늦은 선물의 시각에 맞춘다
-    daumIntraday().then((it) => { keepIntraday(it, now); return it; }), // 장중 수급(현물 · 선물 · 프로그램) — 마감 뒤 것은 모아 둔다
+    daumIntraday().then(async (it) => { await keepIntraday(it, now); return it; }), // 장중 수급(현물 · 선물 · 프로그램) — 마감 뒤 것은 모아 둔다
     cnnFearGreed(now),
-    fredCurve(now)]); // 미국 장단기 금리차(10년 − 2년)
+    fredCurve(now), // 미국 장단기 금리차(10년 − 2년)
+    naverMinuteCloses('KOSPI', now)]); // 코스피 오늘 1분 종가 — 수급 창의 코스피 선(2026-12-02 사용자)
   if (parts.every((p) => p.status === 'rejected')) {
     return { ok: false, error: parts[0].reason?.message || '시장 지표 조회 실패' };
   }
   // 실패한 부분은 null, 그 이유는 errors[부분] — 지표 화면이 빈 줄의 메모에 적는다(2026-11-02)
-  const names = ['spotFlows', 'futFlows', 'kospiDays', 'futDays', 'hyOas', 'k200Days', 'k200Min', 'intraday', 'fearGreed', 'curve'];
-  const out = { ok: true, errors: {} };
+  const names = ['spotFlows', 'futFlows', 'kospiDays', 'futDays', 'hyOas', 'k200Days', 'k200Min', 'intraday', 'fearGreed', 'curve', 'kospiMin'];
+  // KRX 일별 미결제약정 · VKOSPI — 모아 둔 것을 바로 준다(받기는 뒤에서, 키 KRX_API_KEY 가 없으면 null). 위 "모두 실패" 판정에는 넣지 않는다
+  const out = { ok: true, errors: {}, krx: krxDaily(now) };
   parts.forEach((p, i) => {
     out[names[i]] = p.status === 'fulfilled' ? p.value : null;
     if (p.status === 'rejected') out.errors[names[i]] = p.reason?.message || '알 수 없는 오류';

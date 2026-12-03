@@ -38,9 +38,9 @@ const CALLS = {
 };
 // 설정(state:) · 백업(backup:, 파일 창 · 로컬 파일) · 공시 원문 · 뉴스 열기(dart:open · news:open, 기본 브라우저에 맡긴다) · 모아 둔 장중 수급
 // (market:intradayPast, 로컬 파일)은 네트워크를 쓰지 않는다. 홈페이지 열기(corp:open)는 회사 정보를 물을 수 있지만 { ok } 가 아니라 참 · 거짓을
-// 돌려줘 아래에서 따로 본다
+// 돌려줘 아래에서 따로 본다. KRX 인증키 넣기 · 지우기 · 상태(krx:*)는 설정 · 모아 둔 파일만 쓴다(받기는 market:extras 가 뒤에서)
 const network = Object.keys(handlers).filter((k) => !k.startsWith('state:') && !k.startsWith('backup:') && k !== 'dart:open'
-  && k !== 'news:open' && k !== 'corp:open' && k !== 'market:intradayPast');
+  && k !== 'news:open' && k !== 'corp:open' && k !== 'market:intradayPast' && !k.startsWith('krx:'));
 const unlisted = network.filter((k) => !(k in CALLS));
 check('네트워크 핸들러가 전부 이 스위트에 있다', unlisted.length === 0,
   unlisted.length ? `목록에 없음: ${unlisted.join(' ')}` : `${network.length}개`);

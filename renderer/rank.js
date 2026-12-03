@@ -207,6 +207,32 @@ function marketExtraRow(key) {
         + (Number.isFinite(at) ? `\n${new Date(at + 9 * 3600000).toISOString().slice(5, 16).replace('-', '/').replace('T', ' ')} 기준(한국 시각)` : ''),
       spark: f.days && f.days.length >= 2 ? f.days.slice(-20) : null };
   }
+  // KRX 일별(2026-12-02 사용자) — OI 코스피200 선물 미결제약정(전체 월물 합 — 만기 때 근월물이 빠져도 이어진다, 계약) · VKOSPI. 앞 거래일까지의
+  // 확정 값: 값 = 마지막 날, 오늘 등락 자리 = 전 거래일 대비, 5일 변화 자리 = 5거래일 전 대비, 미니 선 = 20일. 출처 "KRX 통계정보"(약관)
+  if (KRX_ROWS.has(key)) {
+    const v = (d) => (key === 'OI' ? d.oiAll : d.vkospi);
+    const days = ((x && x.krx && x.krx.days) || []).filter((d) => Number.isFinite(v(d)));
+    const last = days[days.length - 1];
+    if (!last) return null;
+    const prev = days.length >= 2 ? v(days[days.length - 2]) : null;
+    const base = days.length > CHECK.LOOKBACK ? v(days[days.length - 1 - CHECK.LOOKBACK]) : null;
+    const diff = (n) => (key === 'OI' ? signed(Math.round(n)) : `${n > 0 ? '+' : ''}${n.toFixed(2)}`);
+    const change = prev == null ? null : v(last) - prev;
+    const d5 = base == null ? null : v(last) - base;
+    const when = `${mmdd(last.date)} ${key === 'OI' ? '확정' : '기준'}`;
+    return { key, name: MARKET_EXTRA_NAMES[key], symbol: null, value: v(last), pct: null, change, d5, d5Unit: 'pt',
+      valueText: key === 'OI' ? `${v(last).toLocaleString('ko-KR')}계약` : v(last).toFixed(2),
+      dayText: change == null ? '—' : diff(change), dayTone: change, d5Text: d5 == null ? '—' : diff(d5), d5Title: '5거래일 전 대비',
+      note: when,
+      title: (key === 'OI'
+        ? '코스피200 선물 미결제약정(전체 월물, 계약) — 아직 청산되지 않은 계약 수\n'
+          + '· 외국인 선물 순매수와 함께 늘면 새 매수 포지션이 쌓이는 중, 순매수인데 줄면 매도 포지션 정리(숏커버)로 흔히 읽는다\n'
+          + `근월물 ${Number.isFinite(last.oi) ? `${last.oi.toLocaleString('ko-KR')}계약` : '—'}`
+        : 'VKOSPI — 코스피200 옵션 값으로 잰 앞으로 30일 변동성 예상치(한국판 VIX)\n· 오르면 시장의 불안이 커진 것으로 흔히 읽는다\n'
+          + `${last.vkospi.toFixed(2)}`)
+        + ` · ${when} · KRX 통계정보 (하루 확정 값 — 장중 값이 아니다)`,
+      spark: days.slice(-20).map(v) };
+  }
   if (key in INTRADAY_FIELD) {
     const it = x && x.intraday;
     const field = INTRADAY_FIELD[key];
@@ -249,6 +275,7 @@ function marketExtraRow(key) {
 // 지표 화면에만 있는 줄이 비었을 때 그 이유 — 그 부분(main 의 market:extras errors)이나 응답 전체가 실패했으면 그 문구, 아니면
 // null(아직 못 받음 · 확정된 날 없음 등). 지수 줄(시세)과 베이시스는 market:extras 의 한 부분이 아니라 없다.
 function marketExtraError(key) {
+  if (KRX_ROWS.has(key)) return (marketExtras && marketExtras.d && marketExtras.d.krx && marketExtras.d.krx.error) || null; // KRX 일별 — 받기는 뒤에서
   const part = key in INTRADAY_FIELD ? 'intraday' : { SPOT: 'spotFlows', FUTFLOW: 'futFlows', HYOAS: 'hyOas', FEARGREED: 'fearGreed', CURVE: 'curve' }[key];
   const d = part && marketExtras && marketExtras.d;
   if (!d) return null;
@@ -299,10 +326,11 @@ function marketHtml() {
   const checkOf = new Map(checks.map((c) => [MARKET_CHECK_ROW[c.key], c]));
   const names = new Map(); // 판정 key → 줄 이름(요약 툴팁에 판정별로 적는다)
   const out = [];
+  const krxOn = !!(marketExtras && marketExtras.d && marketExtras.d.krx); // KRX 일별 줄은 키(KRX_API_KEY)가 있을 때만
   for (const [title, keys] of MARKET_GROUPS) {
     // 데이터가 없으면(출처 실패 · 아직 못 받음) 줄을 빼지 않고 — 로 둔다(설계 ④) — 점검 대상이면 점은 테두리만(판정 불가).
     // 받다 실패한 것이면 메모에 이유, 메모 툴팁에 그 시각(2026-11-02 — HY OAS 가 — 로만 남아 왜 비었는지 알 수 없었다)
-    const rows = keys.map((key) => {
+    const rows = keys.filter((key) => krxOn || !KRX_ROWS.has(key)).map((key) => {
       const row = marketRow(key);
       if (row) return row;
       const err = marketExtraError(key);

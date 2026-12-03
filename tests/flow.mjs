@@ -202,6 +202,37 @@ const tests = [
     app.run('marketExtras = {at: Date.now(), d: snapshot2}; renderFlow()');
     assert.deepEqual(plain(app.drawings.at(-1).config.data.datasets[0].data), [-120.4, 705], '이미 모아 둔 날이면 지금 값을 붙이지 않는다');
   }],
+  // 수급 창에 코스피 선(2026-12-02 사용자: 장중에 외국인 · 프로그램이 시장을 끌어올리는지) — 각 시각 앞(또는 같은 시각)의 마지막 지수 값,
+  // 오른쪽 축. 지수 1분 값은 지표 화면이 받는 네이버 분봉(kospiMin), 지난 날은 앱이 마감 뒤 모아 둔 것(days[날].kospi)
+  ['장중 수급에 코스피 선 — 각 시각 앞의 마지막 지수 값', () => {
+    const app = harness();
+    const [t0, t1] = market.intraday.spot.map((r) => r.t);
+    const d = app.data({ kind: 'intraday', key: 'INTRA_FOREIGN', venue: 'spot' }, { ...market,
+      kospiMin: [{ t: t0 - 60000, close: 5400 }, { t: t0 + 60000, close: 5402 }, { t: t1, close: 5410.5 }] });
+    assert.deepEqual(plain(d.index), { label: '코스피', data: [5400, 5410.5] });
+    assert.equal(app.data({ kind: 'intraday', key: 'INTRA_FOREIGN', venue: 'spot' }, market).index, null, '코스피가 없으면 선 없음');
+    const early = app.data({ kind: 'intraday', key: 'INTRA_FOREIGN', venue: 'spot' }, { ...market, kospiMin: [{ t: t1, close: 5410.5 }] });
+    assert.deepEqual(plain(early.index.data), [null, 5410.5], '그 앞 값이 없으면 비운다(선물 08:45~ 의 현물 장 전 칸)');
+    assert.equal(app.data({ kind: 'daily', key: 'SPOT' }, { ...market, kospiMin: [{ t: t0, close: 1 }] }).index, null, '일별 막대에는 없다');
+  }],
+  ['수급 창의 코스피 선 — 오른쪽 축, 지난 날은 모아 둔 그날 것', async () => {
+    const app = harness();
+    const past = { spot: [{ t: Date.parse('2026-11-11T09:01:00+09:00'), foreign: 10 }, { t: Date.parse('2026-11-11T15:30:00+09:00'), foreign: -40 }], fut: [],
+      kospi: [{ t: Date.parse('2026-11-11T09:01:00+09:00'), close: 5300 }, { t: Date.parse('2026-11-11T15:30:00+09:00'), close: 5333.3 }] };
+    app.api.intradayPast = async () => ({ days: { 20261111: past, 20261110: { ...past, kospi: undefined } } });
+    app.context.snapshot = { ...market, kospiMin: [{ t: market.intraday.spot[0].t, close: 5400 }] };
+    app.run("bindFlow(); marketExtras = {at: Date.now(), d: snapshot}; openFlow({kind:'intraday', key:'INTRA_FOREIGN'})");
+    await settle();
+    const line = () => app.drawings.at(-1).config.data.datasets.find((s) => s.yAxisID === 'yIdx');
+    assert.deepEqual(plain(line().data), [5400, 5400]);
+    assert.equal(line().label, '코스피');
+    assert.equal(app.drawings.at(-1).config.options.scales.yIdx.position, 'right');
+    assert.match(app.drawings.at(-1).config.options.plugins.tooltip.callbacks.label({ dataset: line(), parsed: { y: 5400 } }), /^코스피: 5,400/);
+    app.get('flowDay').onchange({ target: { value: '20261111' } });
+    assert.deepEqual(plain(line().data), [5300, 5333.3], '지난 날은 그날 모아 둔 코스피');
+    app.get('flowDay').onchange({ target: { value: '20261110' } });
+    assert.equal(line(), undefined, '모으기 전의 날은 선 없이');
+  }],
   ['장중 수급 — 모아 둔 날이 없으면 날짜 칸을 숨긴다', async () => {
     const app = harness();
     app.context.snapshot = market;

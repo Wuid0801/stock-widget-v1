@@ -181,6 +181,8 @@ async function refreshNow() {
   opEl.onchange = () => save();                       // 손을 뗄 때만 저장
   document.getElementById('backupExport').onclick = () => exportBackup().catch(console.error);
   document.getElementById('backupImport').onclick = () => importBackup().catch(console.error);
+  document.getElementById('krxSave').onclick = () => saveKrx().catch(console.error);
+  document.getElementById('krxClear').onclick = () => clearKrx().catch(console.error);
   document.getElementById('alertOn').onchange = (e) => {
     state.alerts.enabled = e.target.checked;
     save();

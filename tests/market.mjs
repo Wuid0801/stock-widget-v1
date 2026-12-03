@@ -24,14 +24,16 @@ const fakeFetch = async (url, opt) => {
   calls.push(url);
   const route = url.includes('/chart/domestic/index/KOSPI/day') ? 'kospiDay' : url.includes('/chart/domestic/index/FUT/day') ? 'futDay'
     : url.includes('/chart/domestic/index/KPI200/day') ? 'k200Day' : url.includes('/chart/domestic/index/KPI200/minute') ? 'k200Min'
+    : url.includes('/chart/domestic/index/KOSPI/minute') ? 'kospiMin'
     : url.includes('/api/index/KOSPI/trend') ? 'spot' : url.includes('/api/index/FUT/trend') ? 'fut'
       : url.includes('fred.stlouisfed.org') ? 'fred' : url.includes('dataviz.cnn.io/index/fearandgreed') ? 'cnn'
         : url.includes('finance.daum.net/api/investor/KOSPI/times') ? 'daumSpot' : url.includes('finance.daum.net/api/investor/future/times') ? 'daumFut'
           : url.includes('finance.daum.net/api/domestic/quotes') ? 'daumQuotes'
             : url.includes('finance.daum.net/api/investor/KOSPI/days') ? 'daumSpotDays' : url.includes('finance.daum.net/api/investor/future/days') ? 'daumFutDays'
-              : url.includes('m.stock.naver.com/api/stock/') && url.includes('/trend?') ? 'naverStockTrend' : 'other';
+              : url.includes('m.stock.naver.com/api/stock/') && url.includes('/trend?') ? 'naverStockTrend'
+                : url.includes('data-dbg.krx.co.kr/svc/apis/drv/fut_bydd_trd') ? 'krx' : 'other';
   headersOf[route] = opt && opt.headers;
-  const date = (/bizdate=(\d{8})/.exec(url) || [])[1];
+  const date = (/bizdate=(\d{8})/.exec(url) || /basDd=(\d{8})/.exec(url) || [])[1];
   const body = typeof reply[route] === 'function' ? reply[route](date) : reply[route];
   if (body instanceof Error) throw body;
   if (body && body.status) return { ok: false, status: body.status, json: async () => ({}), text: async () => '' };
@@ -62,6 +64,7 @@ const base = () => ({
   // 오늘 1분봉 — 네이버 응답 순서가 섞여도 시각 순으로, 값이 없는 줄은 뺀다
   k200Min: [{ localDateTime: '20261027131600', currentPrice: 886.5 }, { localDateTime: '20261027131000', currentPrice: 885 },
     { localDateTime: '20261027131700', currentPrice: null }],
+  kospiMin: [{ localDateTime: '20261027090100', currentPrice: 5600.5 }, { localDateTime: '20261027131600', currentPrice: 5641 }],
   spot: (d) => trend(d, SPOT[d]),
   fut: (d) => trend(d, FUT[d]),
   fred: FRED,
@@ -89,6 +92,9 @@ const trendDates = (kind) => calls.filter((u) => u.includes(`/api/index/${kind}/
     same(r.k200Min, [{ t: kst('2026-10-27T13:10'), close: 885 }, { t: kst('2026-10-27T13:16'), close: 886.5 }]), JSON.stringify(r.k200Min));
   check('분봉은 오늘 하루를 묻는다', calls.some((u) => u.includes('/index/KPI200/minute?startDateTime=202610270000&endDateTime=202610272359')),
     calls.filter((u) => u.includes('minute')).join(' '));
+  // 수급 창의 코스피 선(2026-12-02) — 코스피 오늘 1분 종가
+  check('코스피 오늘 1분 종가(수급 창의 코스피 선)', same(r.kospiMin, [{ t: kst('2026-10-27T09:01'), close: 5600.5 }, { t: kst('2026-10-27T13:16'), close: 5641 }])
+    && calls.some((u) => u.includes('/index/KOSPI/minute?startDateTime=202610270000')), JSON.stringify(r.kospiMin));
   // CNN 공포 · 탐욕(2026-11-03) — 지금 값 · 비교 값과, 기록을 날마다 마지막 값으로 줄인 것(잘못된 점은 뺀다)
   check('CNN 공포 · 탐욕 모양', same(r.fearGreed, { score: 22.7285714285714, rating: 'extreme fear', at: '2026-11-03T01:00:00+00:00',
     prevClose: 22.7285714285714, week: 32.8857142857143, month: 38.2, year: 32.6, days: [30, 25.5, 23, 22.7285714285714] }), JSON.stringify(r.fearGreed));
@@ -295,6 +301,7 @@ const futRow = (t, p, f, inst, corp, pension) => ({ date: `2026-10-30 ${t}:00`, 
       etcCorporationSettlement: 0 }] },
     // 프로그램 — 지금 누적값 하나에 그 날짜가 붙어 온다
     daumQuotes: [{ symbolCode: 'KGG01P', date: d, investorSummary: { programStraightPurchasePrice: 5e8 } }],
+    kospiMin: [{ localDateTime: `${d.replace(/-/g, '')}090100`, currentPrice: 5700 }],
   });
   const past = async () => Object.keys((await h['market:intradayPast']()).days);
   check('파일은 처음 쓸 때 만든다 — 설정 옆 intraday.json, 깨졌으면 비우고 시작', made.length === 0);
@@ -310,6 +317,9 @@ const futRow = (t, p, f, inst, corp, pension) => ({ date: `2026-10-30 ${t}:00`, 
   check('16:00 뒤의 오늘 것은 둔다 — 현물 · 선물 그대로', same(await past(), ['20261030'])
     && same(intra.d.days['20261030'].spot, [{ t: kst('2026-10-30T15:30'), individual: 1, foreign: -1, institution: 0, pension: 0, corp: 0 }])
     && intra.d.days['20261030'].fut.length === 1, JSON.stringify(intra?.d));
+  // 지난 날에도 수급 창의 코스피 선(2026-12-02 사용자) — 그날 현물을 둘 때 그날 코스피 1분 종가도(네이버 분봉은 그날 것을 날짜로 묻는다)
+  check('그날 코스피 1분 종가도 같이 둔다', same(intra.d.days['20261030'].kospi, [{ t: kst('2026-10-30T09:01'), close: 5700 }])
+    && calls.some((u) => u.includes('/index/KOSPI/minute?startDateTime=202610300000')), JSON.stringify(intra?.d.days['20261030'].kospi));
   NOW = kst('2026-10-31T08:00');
   await h['market:extras']({});
   check('같은 것을 다시 받으면 파일을 다시 쓰지 않는다(장중 수급 · 프로그램 한 번씩)', writes === 2, `${writes}번`);
@@ -334,6 +344,112 @@ const futRow = (t, p, f, inst, corp, pension) => ({ date: `2026-10-30 ${t}:00`, 
   const kept = await past();
   check('최근 20일만 남는다', kept.length === 20 && kept[0] === '20261206' && kept.at(-1) === '20261225', `${kept.length} ${kept[0]}..${kept.at(-1)}`);
   check('프로그램은 날마다 숫자 하나라 모두 둔다', Object.keys(intra.d.program).length === 26, String(Object.keys(intra.d.program).length));
+  reply = base();
+}
+
+// --- 8c. KRX 일별(2026-12-02 사용자) — 코스피200 선물 미결제약정 · VKOSPI. 인증키는 설정에서 넣는다(krx:set — Electron safeStorage 로
+// 암호화해 설정 Store 의 krxKey, 백업 · state:get 에 없다). 키가 있을 때만, 받는 동안 지표 화면을 기다리게 하지 않는다. 지난 날은 바뀌지 않아
+// 파일(intraday.json 의 krx)에 두고 다시 묻지 않는다. 최근 7일 안의 빈 응답은 '아직 안 올라옴'일 수 있어 두지 않고 다음에 다시 묻는다
+// (그보다 앞의 빈 날은 휴장일로 둔다).
+{
+  const disk = {};
+  const conf = {}; // 설정 Store — 다시 켜도 남는다
+  class MemStore {
+    constructor(o) { this.d = o.name === 'intraday' ? disk : conf; }
+    get(k) { return structuredClone(this.d[k]); }
+    set(k, v) { if (typeof k === 'object') Object.assign(this.d, structuredClone(k)); else this.d[k] = structuredClone(v); }
+    delete(k) { delete this.d[k]; }
+  }
+  let available = true;
+  const fakeSafe = {
+    isEncryptionAvailable: () => available,
+    encryptString: (s) => Buffer.from(`enc:${s}`),
+    decryptString: (b) => Buffer.from(b).toString().slice(4),
+  };
+  const krxRows = (d, oi, vk) => ({ OutBlock_1: [
+    { BAS_DD: d, PROD_NM: '변동성지수 선물', MKT_NM: '정규', ISU_NM: '변동성지수 F 202612', SPOT_PRC: String(vk), ACC_OPNINT_QTY: '31' },
+    { BAS_DD: d, PROD_NM: '코스피200 선물', MKT_NM: '정규', ISU_NM: '코스피200 F 202703 (주간)', ACC_OPNINT_QTY: '9,634' },
+    { BAS_DD: d, PROD_NM: '코스피200 선물', MKT_NM: '정규', ISU_NM: '코스피200 F 202612 (주간)', ACC_OPNINT_QTY: String(oi), TDD_CLSPRC: '757.15', SPOT_PRC: '758.51' },
+    { BAS_DD: d, PROD_NM: '코스피200 선물', MKT_NM: '정규', ISU_NM: '코스피200 SP 2612-2703 (주간)', ACC_OPNINT_QTY: '' },
+    { BAS_DD: d, PROD_NM: '코스피200 선물', MKT_NM: '야간', ISU_NM: '코스피200 F 202612 (야간)', ACC_OPNINT_QTY: '999' },
+  ] });
+  const krxAsked = () => calls.filter((u) => u.includes('data-dbg.krx.co.kr'));
+  const settleKrx = () => new Promise((r) => setTimeout(r, 30));
+  NOW = kst('2026-12-02T10:00');
+  reply = { ...base(), krx: (d) => (d === '20261202' ? { OutBlock_1: [] } : d === '20261201' ? krxRows(d, 180000, 60.1)
+    : d === '20261103' ? { OutBlock_1: [] } : krxRows(d, 170000, 55)) };
+
+  const load = () => loadMain({ globals: { fetch: fakeFetch, AbortSignal, Date: FixedDate }, store: MemStore, electron: { safeStorage: fakeSafe } });
+  let h = load();
+  calls.length = 0;
+  const none = await h['market:extras']({});
+  await settleKrx();
+  check('KRX 키가 없으면 묻지 않고 krx 는 null(줄을 그리지 않는다)', none.krx === null && krxAsked().length === 0, JSON.stringify(none.krx));
+  check('키가 없으면 상태도 키 없음', (await h['krx:status']()).configured === false);
+  // 줄바꿈 · 한글 같은 글자가 섞인 키는 저장하지 않는다 — 요청 머리글로 보낼 때 Node 가 그 값을 담은 오류를 내 상태 줄에 키가 보일 수 있었다
+  for (const bad of ['   ', '', 'x'.repeat(201), 7, null, 'AB\nCD', 'AB CD', '키한글']) {
+    check(`잘못된 키는 저장하지 않는다 ${JSON.stringify(bad)?.slice(0, 20)}`, (await h['krx:set']({}, bad)).ok === false && !('krxKey' in conf));
+  }
+  check('키 저장 — 다듬어서, 저장소에는 암호문만', (await h['krx:set']({}, ' KEY1 \n')).ok === true && !JSON.stringify(conf).includes('KEY1')
+    && Buffer.from(conf.krxKey, 'base64').toString() === 'enc:KEY1', JSON.stringify(conf));
+  check('상태 · state:get(백업이 읽는 목록)에 키가 없다', !JSON.stringify(await h['krx:status']()).includes('KEY1') && !('krxKey' in (await h['state:get']())));
+
+  calls.length = 0;
+  let r = await h['market:extras']({});
+  check('처음에는 받는 동안 기다리지 않는다 — 빈 목록으로 먼저 온다', r.krx && Array.isArray(r.krx.days) && r.krx.days.length === 0, JSON.stringify(r.krx));
+  await settleKrx();
+  check('키는 다듬어 AUTH_KEY 머리글로', headersOf.krx?.AUTH_KEY === 'KEY1', JSON.stringify(headersOf.krx));
+  check('평일만 묻는다(최근 35일)', krxAsked().every((u) => { const d = /basDd=(\d{8})/.exec(u)[1]; const w = new Date(`${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)}T00:00:00Z`).getUTCDay(); return w > 0 && w < 6; })
+    && krxAsked().some((u) => u.endsWith('basDd=20261202')) && krxAsked().some((u) => u.endsWith('basDd=20261104')), krxAsked().length);
+  r = await h['market:extras']({});
+  const last = r.krx?.days?.at(-1);
+  check('마지막은 앞 거래일 — 오늘(아직 안 올라옴)은 없다', last?.date === '20261201', JSON.stringify(last));
+  check('근월물 · 전체(정규장, 스프레드 · 야간 빼고) 미결제약정과 VKOSPI', last?.oi === 180000 && last?.oiAll === 189634 && last?.vkospi === 60.1, JSON.stringify(last));
+  check('최근 25거래일까지', r.krx.days.length <= 25 && r.krx.days.length >= 20, String(r.krx.days.length));
+  check('지난 빈 날(7일 넘게 앞)은 휴장일로 두고, 최근 빈 날은 두지 않는다', disk.krx && disk.krx['20261103'] === null && !('20261202' in disk.krx), Object.keys(disk.krx || {}).join(' '));
+  const st = await h['krx:status']();
+  check('상태에 받은 마지막 날', st.configured === true && st.last === '20261201' && st.error === null, JSON.stringify(st));
+
+  calls.length = 0;
+  NOW = kst('2026-12-02T10:20');
+  await h['market:extras']({});
+  await settleKrx();
+  check('30분 안에는 다시 묻지 않는다', krxAsked().length === 0, krxAsked().join(' '));
+  NOW = kst('2026-12-02T10:31');
+  await h['market:extras']({});
+  await settleKrx();
+  check('30분이 지나면 아직 없는 날(오늘)만 묻는다', krxAsked().length === 1 && krxAsked()[0].endsWith('basDd=20261202'), krxAsked().join(' '));
+
+  calls.length = 0;
+  h = load(); // 다시 켜도 지난 날은 파일에서
+  await h['market:extras']({});
+  await settleKrx();
+  check('다시 켜도 지난 날은 묻지 않는다', krxAsked().length === 1 && krxAsked()[0].endsWith('basDd=20261202'), krxAsked().join(' '));
+
+  reply = { ...base(), krx: { status: 401 } };
+  disk.krx = {};
+  h = load();
+  await h['market:extras']({});
+  await settleKrx();
+  r = await h['market:extras']({});
+  check('받지 못하면 빈 목록과 이유(나머지 지표는 온다)', r.krx?.days.length === 0 && /^HTTP 401 — 인증키/.test(r.krx?.error) && r.kospiDays?.length > 0, JSON.stringify(r.krx));
+  check('상태에도 그 이유', /^HTTP 401/.test((await h['krx:status']()).error));
+  // 키가 틀렸으면(401 · 403) 키를 바꿀 때까지 다시 묻지 않는다 — 30분마다 25건씩 하루 1,000건 넘게 실패 요청을 보내 KRX 가 막을 수 있었다
+  calls.length = 0;
+  NOW += 31 * 60000;
+  await h['market:extras']({});
+  await settleKrx();
+  check('키가 거절되면 30분이 지나도 다시 묻지 않는다', krxAsked().length === 0, krxAsked().length);
+  reply = { ...base(), krx: (d) => krxRows(d, 170000, 55) };
+  await h['krx:set']({}, 'KEY3');
+  await h['market:extras']({});
+  await settleKrx();
+  check('키를 바꾸면 다시 묻는다', krxAsked().length > 0 && headersOf.krx?.AUTH_KEY === 'KEY3', krxAsked().length);
+
+  check('키 지우기 — 줄이 없어진다', (await h['krx:clear']()).ok === true && !('krxKey' in conf) && (await h['market:extras']({})).krx === null);
+  available = false;
+  const off = await h['krx:set']({}, 'KEY2');
+  check('암호화를 못 쓰면 저장하지 않는다(평문 금지)', off.ok === false && /암호화/.test(off.error) && !('krxKey' in conf), JSON.stringify(off));
   reply = base();
 }
 
