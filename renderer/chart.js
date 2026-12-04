@@ -900,6 +900,9 @@ function drawChart(arg) {
           // 점을 건너뛴다(4.5.1 에서 확인). 투명 고저 밴드가 꼬리까지 범위를 잡는다.
           min: zr ? zr.from : undefined,
           max: zr ? zr.to : undefined,
+          // 캔들이면 양끝에 봉 반 칸 여백 — 없으면 첫 · 마지막 봉이 그림 칸 끝선 위에 놓여 몸통 반쪽이 칸 밖으로 나가 잘렸다(drawCandles 의
+          // clip, 2026-12-04 사용자 화면). 선은 지금처럼 끝까지 닿게 둔다
+          offset: candles,
           grid: { display: false },
           ticks: { color: cssVar('--mute'), font: { size: 9 }, maxTicksLimit: 4, maxRotation: 0, autoSkip: true },
         },

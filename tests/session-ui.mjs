@@ -2980,10 +2980,14 @@ await test('candle basis: drawChart draws candles, the price axis and the toolti
   const cb = cfg.options.plugins.tooltip.callbacks;
   assert.equal(cb.label({ datasetIndex: 0, dataIndex: 1, parsed: { y: 113 } }), '118', '툴팁 가격은 그 캔들의 종가');
   assert.deepEqual([...cb.footer([{ datasetIndex: 0, dataIndex: 1, dataset: {} }])], ['시 117', '고저 95 ~ 122']);
+  // 캔들이면 x축 양끝에 봉 반 칸 여백(Chart.js offset) — 없으면 첫 · 마지막 봉이 그림 칸 끝선 위에 놓여 캔들 몸통 반쪽이
+  // 그림 칸 밖으로 나가 잘렸다(2026-12-04 사용자 화면, 미국채 10년 1M)
+  assert.equal(cfg.options.scales.x.offset, true, '캔들이면 양끝 여백');
 
   run("state.chartMode = 'line'; drawChart(arg_);");
   cfg = configs.at(-1);
   assert.equal(JSON.stringify(cfg.options.plugins.candle), '{}', '라인이면 캔들이 없다');
+  assert.equal(cfg.options.scales.x.offset, false, '선은 지금처럼 끝까지 닿는다');
   assert.equal(cfg.options.plugins.tooltip.callbacks.label({ datasetIndex: 0, dataIndex: 1, parsed: { y: 113 } }), '113');
 
   // 하루 값 하나뿐인 지표(공포 · 탐욕 — 시 · 고 · 저 · 종가가 같다)는 캔들로 두어도 선이다. 캔들이면 납작한 가로줄만 남는다
