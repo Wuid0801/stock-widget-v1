@@ -2309,12 +2309,12 @@ await test('plain chart: one switch hides every overlay and keeps price and volu
 await test('plain chart: the switch beside the candle/line icon shows its state and hides with the chart', () => {
   const { c, run, elements } = harness(['renderChartMode']);
   c.MODE_ICON = { candle: 'C', line: 'L' };
-  run("state.chartMode = 'line'; state.plainChart = false; renderChartMode(30, true);");
+  run("state.chartMode = 'line'; state.plainChart = false; renderChartMode(30);");
   const b = elements.get('plainChart');
   assert.equal(b.hidden, false);
   assert.equal(b.className, 'on', '덧그림이 보이면 또렷하게 — RSI 칸 · 정규장/전체 버튼처럼 켜져 있으면 또렷');
   assert.equal(b.title, '차트만 보기 — 이동평균 · 보조 지표 · 기준선 끄기');
-  run('state.plainChart = true; renderChartMode(30, true);');
+  run('state.plainChart = true; renderChartMode(30);');
   assert.equal(b.className, '', '차트만 보기로 덧그림을 껐으면 흐리게');
   assert.equal(b.title, '덧그림 다시 보기');
   assert.match(source, /function clearChart\(\) \{[\s\S]*?getElementById\('plainChart'\)\.hidden = true;[\s\S]*?\n\}/, '차트를 지우면 같이 숨는다');
@@ -2347,21 +2347,21 @@ await test('ext hours: the 정규장/전체 switch shows only on 1D · 1W for st
   const { c, run, elements } = harness(['renderChartMode']);
   c.MODE_ICON = { candle: 'C', line: 'L' };
   run(`state.watchlist = [{ symbol: '005930.KS', name: '삼성전자' }]; state.selected = '005930.KS';
-    state.timeframe = '1W'; state.extHours = true; renderChartMode(0, false);`);
+    state.timeframe = '1W'; state.extHours = true; renderChartMode(0);`);
   const b = elements.get('extHours');
   assert.equal(b.hidden, false);
   assert.equal(b.textContent, '전체');
   assert.equal(b.className, 'on', '시간외를 켠 전체면 또렷하게 — RSI 칸 버튼처럼 켜져 있으면 또렷');
   assert.equal(b.title, '전체(장전 · 장후 포함) — 누르면 정규장만');
-  run('state.extHours = false; renderChartMode(0, false);');
+  run('state.extHours = false; renderChartMode(0);');
   assert.equal(b.textContent, '정규장');
   assert.equal(b.className, '', '정규장만이면 흐리게');
   assert.equal(b.title, '정규장만 — 누르면 장전 · 장후까지');
-  run("state.timeframe = '1M'; renderChartMode(20, true);");
+  run("state.timeframe = '1M'; renderChartMode(20);");
   assert.equal(b.hidden, true, '일봉은 정규장만 있다');
-  run("state.timeframe = '1D'; state.selected = '^KS11'; renderChartMode(0, false);");
+  run("state.timeframe = '1D'; state.selected = '^KS11'; renderChartMode(0);");
   assert.equal(b.hidden, true, '지수 · 환율은 시간외가 없다');
-  run("state.selected = '005930.KS'; renderChartMode(0, false);");
+  run("state.selected = '005930.KS'; renderChartMode(0);");
   assert.equal(b.hidden, false);
   assert.match(source, /function clearChart\(\) \{[\s\S]*?getElementById\('extHours'\)\.hidden = true;[\s\S]*?\n\}/, '차트를 지우면 같이 숨는다');
 });
@@ -2449,25 +2449,25 @@ await test('rsi tall: the switch shows only with the RSI pane, names its state, 
   c.MODE_ICON = { candle: 'C', line: 'L' };
   const drawn = [];
   Object.assign(c, { save: () => drawn.push('save'), drawChart: (d) => drawn.push(d) });
-  run("state.timeframe = '1D'; state.plainChart = false; state.indicators = { rsi: false }; renderChartMode(0, false);");
+  run("state.timeframe = '1D'; state.plainChart = false; state.indicators = { rsi: false }; renderChartMode(0);");
   const b = elements.get('rsiTall');
   assert.equal(b.hidden, true, 'RSI 칸이 꺼져 있으면 숨는다');
-  run('state.indicators = { stoch: true }; renderChartMode(0, false);');
+  run('state.indicators = { stoch: true }; renderChartMode(0);');
   assert.equal(b.hidden, false, '스토캐스틱 칸에도');
-  run('state.indicators = { rsi: true }; renderChartMode(0, false);');
+  run('state.indicators = { rsi: true }; renderChartMode(0);');
   assert.equal(b.hidden, false);
   assert.equal(b.className, '', '처음에는 꺼짐');
   assert.equal(b.title, '아래 칸 크게 보기 — RSI · 스토캐스틱 칸을 2배로(관심종목 목록이 그만큼 줄어든다)');
-  run("state.timeframe = '전체'; renderChartMode(20, true);");
+  run("state.timeframe = '전체'; renderChartMode(20);");
   assert.equal(b.hidden, true, 'RSI 를 그리지 않는 기간');
-  run("state.timeframe = '1Y'; state.plainChart = true; renderChartMode(20, true);");
+  run("state.timeframe = '1Y'; state.plainChart = true; renderChartMode(20);");
   assert.equal(b.hidden, true, '차트만 보기');
   run("state.plainChart = false; lastChart = { id: 'last' }; document.getElementById('chartBox').className = 'chartbox sub';");
   c.toggleRsiTall();
   assert.equal(run('rsiTall'), true);
   assert.equal(elements.get('chartBox').className, 'chartbox sub tall', '상자를 키운다');
   assert.deepEqual(drawn.map((d) => d.id || d), ['last'], '저장하지 않고 다시 그린다');
-  run('renderChartMode(20, true);');
+  run('renderChartMode(20);');
   assert.equal(b.className, 'on', '켜져 있으면 또렷하게');
   assert.equal(b.title, '아래 칸 원래 크기로');
   run("document.getElementById('chartBox').className = 'chartbox sub tall loading';");
@@ -2994,24 +2994,49 @@ await test('candle basis: drawChart draws candles, the price axis and the toolti
   run(`state.chartMode = 'candle';
     drawChart({ closes: [40, 55], times: [1, 2], up: true, volumes: [0, 0], opens: [40, 55], highs: [40, 55], lows: [40, 55] });`);
   assert.equal(JSON.stringify(configs.at(-1).options.plugins.candle), '{}', 'one value a day draws a line');
+
+  // 1D · 1W 도 봉 간격이 3px 이상이면 캔들(2026-12-08 사용자) — 간격은 그림 칸 폭(캔버스 폭 − 오른쪽 가격 축)을 보이는 봉 수로 나눈 것
+  const N = 78; // 1D 정규장 5분봉
+  const bars = JSON.stringify({ closes: Array.from({ length: N }, (_, i) => 100 + (i % 5)), times: Array.from({ length: N }, (_, i) => i),
+    up: true, volumes: new Array(N).fill(1), opens: Array.from({ length: N }, (_, i) => 100 + ((i + 1) % 5)),
+    highs: new Array(N).fill(106), lows: new Array(N).fill(99) });
+  const canvas = c.document.getElementById('chart');
+  canvas.clientWidth = 600;
+  run(`state.timeframe = '1D'; state.chartMode = 'candle'; drawChart(${bars});`);
+  assert.notEqual(JSON.stringify(configs.at(-1).options.plugins.candle), '{}', '넓은 창의 1D 는 캔들');
+  canvas.clientWidth = 200;
+  run(`drawChart(${bars});`);
+  assert.equal(JSON.stringify(configs.at(-1).options.plugins.candle), '{}', '좁은 창에서는 봉이 촘촘해 라인');
+  canvas.clientWidth = 600;
+  run(`state.timeframe = '전체'; drawChart(${bars});`);
+  assert.equal(JSON.stringify(configs.at(-1).options.plugins.candle), '{}', '전체(월봉 · 분기봉)는 늘 라인');
+  run("state.timeframe = '1M';");
 });
 
 await test('candle basis: the 통합 / KRX switch shows only for a domestic stock drawn as daily candles, its text the basis in use', () => {
   const { c, run, elements } = harness(['renderChartMode']);
   c.MODE_ICON = { candle: 'C', line: 'L' };
-  run("state.selected = '005930.KS'; state.timeframe = '1M'; state.chartMode = 'candle'; state.candleVenue = 'integrated'; renderChartMode(22, true);");
+  run("state.selected = '005930.KS'; state.timeframe = '1M'; state.chartMode = 'candle'; state.candleVenue = 'integrated'; renderChartMode(22);");
   const b = elements.get('candleVenue');
   assert.equal(b.hidden, false);
   assert.equal(b.textContent, '통합');
   assert.equal(b.className, 'on', '통합이면 또렷하게 — 정규장/전체 버튼처럼');
-  run("state.candleVenue = 'krx'; renderChartMode(22, true);");
+  run("state.candleVenue = 'krx'; renderChartMode(22);");
   assert.equal(b.textContent, 'KRX');
   assert.equal(b.className, '');
-  run("state.chartMode = 'line'; renderChartMode(22, true);");
+  run("state.chartMode = 'line'; renderChartMode(22);");
   assert.equal(b.hidden, true, '라인이면 숨는다');
-  run("state.chartMode = 'candle'; renderChartMode(5, false);");
+  run("state.chartMode = 'candle'; state.timeframe = '1D'; renderChartMode(22);");
   assert.equal(b.hidden, true, '분봉(1D · 1W)이면 숨는다 — 거기는 정규장 / 전체 버튼');
-  run("state.selected = '^KS11'; renderChartMode(22, true);");
+  // 1D · 1W 도 봉 간격이 넓으면 캔들 / 라인 전환이 보인다(2026-12-08), 촘촘하거나 전체(월봉)면 숨는다
+  const mode = elements.get('chartMode');
+  assert.equal(mode.hidden, false, '1D 도 봉 간격이 넓으면 전환 아이콘');
+  run('renderChartMode(2);');
+  assert.equal(mode.hidden, true, '봉이 촘촘하면 숨는다');
+  run("state.timeframe = '전체'; renderChartMode(22);");
+  assert.equal(mode.hidden, true, '전체(월봉)는 늘 라인');
+  run("state.timeframe = '1D';");
+  run("state.selected = '^KS11'; renderChartMode(22);");
   assert.equal(b.hidden, true, '지수에는 없다');
 });
 

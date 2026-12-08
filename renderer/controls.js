@@ -93,10 +93,12 @@ function bindZoom() {
   cv.addEventListener('dblclick', resetZoom);
 }
 
-function renderChartMode(bars, daily) {
+// step: 보이는 봉 간격(px) — drawChart 가 캔버스 폭에서 잰다
+function renderChartMode(step) {
   const b = document.getElementById('chartMode');
   const candle = state.chartMode === 'candle';
-  b.hidden = !candleMode(bars, daily, 'candle'); // 캔들로 그릴 수 있는 화면에서만
+  const ok = TF[state.timeframe].interval !== '1mo'; // 전체(월봉 · 분기봉)는 늘 라인
+  b.hidden = !candleMode(step, ok, 'candle'); // 캔들로 그릴 수 있는 화면에서만
   b.innerHTML = MODE_ICON[candle ? 'candle' : 'line'];
   b.title = candle ? '라인으로 보기' : '캔들로 보기';
   // 옆의 차트만 보기 버튼 — 덧그림(이동평균 · 보조 지표 · 기준선)이 보이면 또렷하게, 차트만 보기로 껐으면 흐리게.
@@ -118,7 +120,7 @@ function renderChartMode(bars, daily) {
   // 캔들 모양만 바뀐다 — 이동평균 · RSI 같은 선은 늘 KRX 정규장 종가다(사용자 결정, 2026-11-09).
   const v = document.getElementById('candleVenue');
   const integrated = state.candleVenue !== 'krx';
-  v.hidden = !candleMode(bars, daily, state.chartMode) || !item || !KR_STOCK_RE.test(item.symbol);
+  v.hidden = TF[state.timeframe].interval !== '1d' || !candleMode(step, ok, state.chartMode) || !item || !KR_STOCK_RE.test(item.symbol);
   v.textContent = integrated ? '통합' : 'KRX';
   v.className = integrated ? 'on' : '';
   v.title = integrated ? '통합 캔들(KRX + NXT — 증권사 앱의 통합 차트) — 누르면 KRX 만' : 'KRX 캔들(정규장) — 누르면 통합(KRX + NXT)';

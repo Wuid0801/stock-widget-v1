@@ -152,25 +152,24 @@ const live = (candle, price, extra = {}) => ({
 }
 
 // --- 11. 캔들로 그리는 구간 -----------------------------------------------------
-// 기준은 기간 이름이 아니라 화면에 보이는 봉 수다. 확대하지 않은 화면에서는 예전
-// 기간 기준(1M · 3M 만 캔들)과 결과가 같아야 한다.
+// 기준은 기간 이름이나 봉 수가 아니라 화면의 봉 간격(px)이다(2026-12-08 사용자 — 넓은 창에서는 1D · 1W 도 캔들). 3px 이상이면
+// 캔들(몸통 2px · 꼬리 1px 가 구분된다), 그보다 촘촘하면 라인. 창 폭에 따라 같은 기간도 달라진다 — 340px 창(그림 칸 약 280px)에서
+// 3M(62봉, 4.5px)은 캔들 · 1Y(243봉, 1.2px)는 라인이고, 640px 창에서는 1D 전체(시간외 포함 약 140봉, 약 4px)도 캔들이다.
+// 둘째 인자는 그 기간이 캔들을 그릴 수 있는지 — 전체(월봉 · 분기봉)는 아니다.
 {
-  check('3M(62봉) 은 캔들', C.candleMode(62, true, 'candle') === true);
-  check('1M(22봉) 도 캔들', C.candleMode(22, true, 'candle') === true);
-  check('1Y(243봉) 는 봉이 1.2px 라 라인', C.candleMode(243, true, 'candle') === false);
-  check('1D(5분봉 78개) 는 분봉이라 라인', C.candleMode(78, false, 'candle') === false);
-  // 1W 는 30분봉 약 65개로 70 안쪽이지만 분봉이라 라인이어야 한다 — daily 가 걸러야 한다
-  check('1W(30분봉 65개) 도 분봉이라 라인', C.candleMode(65, false, 'candle') === false);
+  check('CANDLE_MIN_STEP 은 3px', C.CANDLE_MIN_STEP === 3);
+  check('340px 창의 3M(약 4.5px) 은 캔들', C.candleMode(280 / 62, true, 'candle') === true);
+  check('340px 창의 1Y(약 1.2px) 는 라인', C.candleMode(280 / 243, true, 'candle') === false);
+  check('640px 창의 1D 전체(약 140봉 · 약 4px) 는 캔들', C.candleMode(560 / 140, true, 'candle') === true);
+  check('340px 창의 1D 전체(약 140봉 · 2px) 는 라인', C.candleMode(280 / 140, true, 'candle') === false);
+  check('3px 까지는 캔들', C.candleMode(3, true, 'candle') === true);
+  check('그보다 촘촘하면 라인', C.candleMode(2.99, true, 'candle') === false);
+  check('캔들을 그리지 않는 기간(전체)은 라인', C.candleMode(20, false, 'candle') === false);
+  check('간격을 모르면(0 · NaN) 라인', C.candleMode(0, true, 'candle') === false && C.candleMode(NaN, true, 'candle') === false);
 
-  // 1Y 를 확대해 좁히면 캔들이 된다
-  check('70봉까지는 캔들', C.candleMode(70, true, 'candle') === true);
-  check('71봉부터 라인', C.candleMode(71, true, 'candle') === false);
-  check('CANDLE_MAX_BARS 는 70', C.CANDLE_MAX_BARS === 70);
-  check('봉이 없으면 라인', C.candleMode(0, true, 'candle') === false);
-
-  check('line 을 고르면 3M 도 라인', C.candleMode(62, true, 'line') === false);
+  check('line 을 고르면 넓어도 라인', C.candleMode(20, true, 'line') === false);
   // 저장값에 모르는 문자열이 들어 있어도 기본값(캔들)으로 본다
-  check('모르는 값은 캔들로 본다', C.candleMode(62, true, undefined) === true);
+  check('모르는 값은 캔들로 본다', C.candleMode(20, true, undefined) === true);
 }
 
 // --- 12. 일봉 차트의 캔들 기준(통합 / KRX) ---------------------------------------

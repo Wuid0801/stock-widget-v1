@@ -546,18 +546,21 @@ function drawChart(arg) {
   const tipPct = (i, y) => { const b = tipBases && tipBases[i]; return b > 0 && y != null ? (cur === '%' ? y - b : ((y - b) / b) * 100) : null; };
   // 빠진 시가는 main.js 와 pad 가 종가로 채운다(그 봉은 회색 십자). opens 를 아예 안
   // 넘기는 호출만 라인으로 그린다.
-  const daily = TF[state.timeframe].interval === '1d';
   // 확대 구간(3M · 1Y · 3Y). 날짜로 기억해 둔 것을 지금 봉 번호로 바꾼다 — 구간이
   // 사라졌으면(5봉 미만) 전체 보기로 돌아간다.
   const zr = zoom && ZOOM_TF.has(state.timeframe) ? zoomRange(times, zoom.start, zoom.end) : null;
   if (!zr) zoom = null;
   const bars = zr ? zr.to - zr.from + 1 : closes.length; // 화면에 보이는 봉 수
+  // 봉 간격(px) = 그림 칸 폭(캔버스 - 오른쪽 가격 축 약 40px) / 보이는 봉 수. 폭을 모르면(숨은 창) 340px 창 기준 280px
+  const cv = document.getElementById('chart');
+  const step = bars > 0 ? (cv && cv.clientWidth > 0 ? cv.clientWidth - 40 : 280) / bars : 0;
+  const candleOk = TF[state.timeframe].interval !== '1mo'; // 전체(월봉 · 분기봉)는 늘 라인
   // 하루 값 하나뿐인 지표(공포 · 탐욕 · HY OAS — 시 · 고 · 저 · 종가가 같다)는 캔들이면 납작한 가로줄만 남아 선으로 그린다
-  const candles = candleMode(bars, daily, state.chartMode) && opens.length > 0 && highs.some((h, i) => h !== lows[i]);
+  const candles = candleMode(step, candleOk, state.chartMode) && opens.length > 0 && highs.some((h, i) => h !== lows[i]);
   // 캔들 · 가격 축 · 툴팁의 시 · 고 · 저 · 종 — 국내 일봉은 통합 / KRX 기준 값(candleBars, loadChart), 없으면 받은 값.
   // 선(이동평균 · 주가선 등)은 늘 받은 값이다.
   const cb = candles && candleBars ? candleBars : { opens, highs, lows, closes };
-  renderChartMode(bars, daily); // 전환 아이콘도 같은 기준으로 보인다
+  renderChartMode(step); // 전환 아이콘도 같은 기준으로 보인다
   document.getElementById('zoomReset').hidden = !zr;
   // 매물대(보조 지표)는 보이는 구간으로 — 확대하면 그 구간의 매물대다. 범례도 이 값을 쓴다.
   lastProfile = profile ? volumeProfile(highs, lows, volumes, zr ? zr.from : 0, zr ? zr.to : closes.length - 1, VP_BINS) : null;

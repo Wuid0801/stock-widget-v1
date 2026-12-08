@@ -292,16 +292,14 @@ function candleGeom(c, h) {
 // 위의 candleGeom 은 값 범위를 고정 높이(22px)에 맞춘다. 차트는 반대로 Chart.js 의
 // y축이 픽셀을 주므로, 여기서는 그 픽셀만 가지고 몸통을 만든다.
 
-// 캔들로 그릴 수 있는 최대 봉 수. 창이 340px 라 차트 영역이 약 280px 이고, 3M 이
-// 62~66봉(간격 약 4.3px → 몸통 3px)이다. 그보다 촘촘하면 몸통과 꼬리가 구분되지
-// 않는다 — 1Y(243봉)는 봉 하나가 1.2px 다. 70 은 3M 을 넉넉히 덮는 값이다.
-const CANDLE_MAX_BARS = 70;
+// 캔들로 그릴 수 있는 가장 촘촘한 봉 간격(px). 3px 면 몸통 2px · 꼬리 1px 가 구분된다(candleWidth) — 그보다 촘촘하면 몸통과
+// 꼬리가 붙는다(340px 창의 1Y 는 1.2px). 예전에는 봉 수(70)로 정해 창을 넓혀도 1D · 1W 는 늘 라인이었다(2026-12-08 사용자).
+const CANDLE_MIN_STEP = 3;
 
-// 캔들로 그릴지. 기간 이름이 아니라 화면에 보이는 봉 수로 정한다 — 1Y 도 확대해
-// 70봉 이하로 좁히면 캔들이 된다. 분봉(1D · 1W)은 "일봉 캔들" 과 뜻이 달라 늘 라인이다.
-// 저장값이 'line' 일 때만 라인이다. 모르는 값이 들어 있으면 기본값(캔들)으로 본다.
-function candleMode(bars, daily, chartMode) {
-  return chartMode !== 'line' && daily && bars > 0 && bars <= CANDLE_MAX_BARS;
+// 캔들로 그릴지 — 화면의 봉 간격(step, px)과 그 기간이 캔들을 그릴 수 있는지(ok — 전체의 월봉 · 분기봉은 아니다)로 정한다.
+// 같은 기간도 창 폭 · 확대에 따라 달라진다. 저장값이 'line' 일 때만 라인이다. 모르는 값이 들어 있으면 기본값(캔들)으로 본다.
+function candleMode(step, ok, chartMode) {
+  return chartMode !== 'line' && ok && step >= CANDLE_MIN_STEP;
 }
 
 // 몸통 폭. 간격을 다 쓰면 캔들끼리 붙어 경계가 사라지므로 70% 만 쓴다.
@@ -566,7 +564,7 @@ function eggPhase(closes, volumes) {
 if (typeof module !== 'undefined') {
   module.exports = {
     calcRSI, rsiSeries, rsiSignal, RSI_MIN_SPAN, rsiScale, stochSeries, weekCloses, sma, bollinger, vwap, parabolicSar, volumeProfile, returnSince, monthsBack, crossings, confirmedCrosses, midnightOf, daysAgo, candleOf, candleGeom,
-    CANDLE_MAX_BARS, candleMode, candleWidth, candleBody,
+    CANDLE_MIN_STEP, candleMode, candleWidth, candleBody,
     ZOOM_TF, ZOOM_MIN_BARS, ZOOM_MIN_PX, dragToRange, zoomRange, lastYears,
     trendFollow, maTrend, momentum, dcaCost, reboundCheck, EGG_SURGE, EGG_HOT, EGG_PANIC, EGG_CONFIRM, EGG_ORDER, eggNext, eggSeries, eggPhase,
   };
