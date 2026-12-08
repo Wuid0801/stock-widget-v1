@@ -3954,9 +3954,12 @@ await test('market panel: flows show the last final day, the streak, and today\'
   assert.match(html, /<div class="hit rrow mrow" role="button" tabindex="0" data-flow-key="SPOT" data-flow-kind="daily" data-key="SPOT" title="외국인 순매수\(억 원\) 10\/26 확정\n20:30 전 오늘 값은 잠정\n\n수급 차트 보기"/,
     '수급 줄은 누르면 확대 차트(openFlow, 2026-11-12)');
   assert.match(keyRow(html, 'FUTFLOW'), /1일 연속 순매도/);
-  // 오늘 잠정을 다음 금융 장중 수급(실시간)으로 바꿨으면(main, at) 그 시각을 붙인다 — 같은 화면의 장중 수급 줄과 견줄 수 있게(2026-12-08)
-  h.run(`marketExtras.d.futFlows[1] = { date: '20261027', foreign: -137, final: false, at: ${Date.parse('2026-10-27T14:54:00+09:00')} };`);
-  assert.match(keyRow(h.c.marketHtml(), 'FUTFLOW'), /<span class="mnote">10\/26 확정\n오늘 잠정 -137억 · 14:54<\/span>/);
+  // 오늘 잠정을 다음 금융 장중 수급(실시간)으로 바꿨으면(main, at) — 다음 금융은 원 단위라 억으로 나누면 소수가 남는다. 메모는 억 정수만
+  // (-11,211.995억이 칸을 넘쳤다, 2026-12-08 사용자), 그 시각은 툴팁에(같은 시각이 장중 수급 묶음 제목에도 있다)
+  h.run(`marketExtras.d.spotFlows[4] = { date: '20261027', foreign: -11211.995, final: false, at: ${Date.parse('2026-10-27T14:54:00+09:00')} };`);
+  const spot2 = keyRow(h.c.marketHtml(), 'SPOT');
+  assert.match(spot2, /<span class="mnote">10\/26 확정\n오늘 잠정 -11,212억<\/span>/);
+  assert.match(h.c.marketHtml(), /data-key="SPOT" title="[^"]*오늘 잠정은 14:54 장중 수급/);
   assert.doesNotMatch(html, /data-sym="[^"]*"[^>]*data-key="SPOT"/, '수급 줄은 종목 · 지수 차트가 아니다');
 });
 
