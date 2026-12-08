@@ -551,9 +551,10 @@ function drawChart(arg) {
   const zr = zoom && ZOOM_TF.has(state.timeframe) ? zoomRange(times, zoom.start, zoom.end) : null;
   if (!zr) zoom = null;
   const bars = zr ? zr.to - zr.from + 1 : closes.length; // 화면에 보이는 봉 수
-  // 봉 간격(px) = 그림 칸 폭(캔버스 - 오른쪽 가격 축 약 40px) / 보이는 봉 수. 폭을 모르면(숨은 창) 340px 창 기준 280px
+  // 봉 간격(px) = 그림 칸 폭(캔버스 - 오른쪽 가격 축 약 40px) / 보이는 봉 수. 폭을 모르면(숨은 창) 340px 창 기준 280px.
+  // 1D 는 촘촘해도 캔들 — 전체(시간외 포함 144~192봉)는 약 2px 라 몸통이 1px 막대가 되지만 사용자 요청(2026-12-08)
   const cv = document.getElementById('chart');
-  const step = bars > 0 ? (cv && cv.clientWidth > 0 ? cv.clientWidth - 40 : 280) / bars : 0;
+  const step = bars > 0 ? (state.timeframe === '1D' ? Infinity : (cv && cv.clientWidth > 0 ? cv.clientWidth - 40 : 280) / bars) : 0;
   const candleOk = TF[state.timeframe].interval !== '1mo'; // 전체(월봉 · 분기봉)는 늘 라인
   // 하루 값 하나뿐인 지표(공포 · 탐욕 · HY OAS — 시 · 고 · 저 · 종가가 같다)는 캔들이면 납작한 가로줄만 남아 선으로 그린다
   const candles = candleMode(step, candleOk, state.chartMode) && opens.length > 0 && highs.some((h, i) => h !== lows[i]);

@@ -2962,10 +2962,11 @@ await test('candle basis: drawChart draws candles, the price axis and the toolti
   const { c, run } = harness(['drawChart', 'labelFor']);
   run(formatting);
   const configs = [];
+  let modeStep; // drawChart 가 전환 아이콘에 넘긴 봉 간격
   Object.assign(c, {
     Chart: class { constructor(_el, cfg) { configs.push(cfg); } destroy() {} },
     extBandPlugin: {}, profilePlugin: {}, candlePlugin: {}, hLinePlugin: {}, crossMarkPlugin: {}, crosshairPlugin: {}, zoomBoxPlugin: {}, paneNavPlugin: {},
-    renderChartMode() {}, renderMaLegend() {}, bindChartLeave() {}, hexA: () => 'x', cssVar: (n) => n,
+    renderChartMode(s) { modeStep = s; }, renderMaLegend() {}, bindChartLeave() {}, hexA: () => 'x', cssVar: (n) => n,
   });
   run(`state.timeframe = '1M'; state.chartMode = 'candle';
     var arg_ = { closes: [101, 113], times: [1, 2], up: true, volumes: [1, 1], opens: [100, 109], highs: [102, 122], lows: [99, 109],
@@ -3004,9 +3005,12 @@ await test('candle basis: drawChart draws candles, the price axis and the toolti
   canvas.clientWidth = 600;
   run(`state.timeframe = '1D'; state.chartMode = 'candle'; drawChart(${bars});`);
   assert.notEqual(JSON.stringify(configs.at(-1).options.plugins.candle), '{}', '넓은 창의 1D 는 캔들');
-  canvas.clientWidth = 200;
+  canvas.clientWidth = 200; // 간격 약 2px — 1D 전체(시간외 포함 144~192봉)와 같은 촘촘함
   run(`drawChart(${bars});`);
-  assert.equal(JSON.stringify(configs.at(-1).options.plugins.candle), '{}', '좁은 창에서는 봉이 촘촘해 라인');
+  assert.notEqual(JSON.stringify(configs.at(-1).options.plugins.candle), '{}', '1D 는 봉이 촘촘해도 캔들(2026-12-08 사용자)');
+  assert.ok(modeStep >= 3, '1D 는 촘촘해도 전환 아이콘이 보인다(아이콘이 같은 간격으로 판단)');
+  run(`state.timeframe = '1W'; drawChart(${bars});`);
+  assert.equal(JSON.stringify(configs.at(-1).options.plugins.candle), '{}', '1W 는 좁은 창에서 봉이 촘촘해 라인');
   canvas.clientWidth = 600;
   run(`state.timeframe = '전체'; drawChart(${bars});`);
   assert.equal(JSON.stringify(configs.at(-1).options.plugins.candle), '{}', '전체(월봉 · 분기봉)는 늘 라인');
