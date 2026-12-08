@@ -546,15 +546,15 @@ function drawChart(arg) {
   const tipPct = (i, y) => { const b = tipBases && tipBases[i]; return b > 0 && y != null ? (cur === '%' ? y - b : ((y - b) / b) * 100) : null; };
   // 빠진 시가는 main.js 와 pad 가 종가로 채운다(그 봉은 회색 십자). opens 를 아예 안
   // 넘기는 호출만 라인으로 그린다.
-  // 확대 구간(3M · 1Y · 3Y). 날짜로 기억해 둔 것을 지금 봉 번호로 바꾼다 — 구간이
+  // 확대 구간(1D · 1W · 3M · 1Y · 3Y). 날짜(분봉은 5분 · 30분 칸)로 기억해 둔 것을 지금 봉 번호로 바꾼다 — 구간이
   // 사라졌으면(5봉 미만) 전체 보기로 돌아간다.
-  const zr = zoom && ZOOM_TF.has(state.timeframe) ? zoomRange(times, zoom.start, zoom.end) : null;
+  const zr = zoom && ZOOM_TF.has(state.timeframe)
+    ? zoomRange(times, zoom.start, zoom.end, ZOOM_UNIT[TF[state.timeframe].interval]) : null;
   if (!zr) zoom = null;
   const bars = zr ? zr.to - zr.from + 1 : closes.length; // 화면에 보이는 봉 수
-  // 봉 간격(px) = 그림 칸 폭(캔버스 - 오른쪽 가격 축 약 40px) / 보이는 봉 수. 폭을 모르면(숨은 창) 340px 창 기준 280px.
-  // 1D 는 촘촘해도 캔들 — 전체(시간외 포함 144~192봉)는 약 2px 라 몸통이 1px 막대가 되지만 사용자 요청(2026-12-08)
+  // 봉 간격(px) = 그림 칸 폭(캔버스 - 오른쪽 가격 축 약 40px) / 보이는 봉 수. 폭을 모르면(숨은 창) 340px 창 기준 280px
   const cv = document.getElementById('chart');
-  const step = bars > 0 ? (state.timeframe === '1D' ? Infinity : (cv && cv.clientWidth > 0 ? cv.clientWidth - 40 : 280) / bars) : 0;
+  const step = bars > 0 ? (cv && cv.clientWidth > 0 ? cv.clientWidth - 40 : 280) / bars : 0;
   const candleOk = TF[state.timeframe].interval !== '1mo'; // 전체(월봉 · 분기봉)는 늘 라인
   // 하루 값 하나뿐인 지표(공포 · 탐욕 · HY OAS — 시 · 고 · 저 · 종가가 같다)는 캔들이면 납작한 가로줄만 남아 선으로 그린다
   const candles = candleMode(step, candleOk, state.chartMode) && opens.length > 0 && highs.some((h, i) => h !== lows[i]);

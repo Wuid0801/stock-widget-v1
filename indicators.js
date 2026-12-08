@@ -319,9 +319,11 @@ function candleBody(yOpen, yClose) {
 // --- 끌어서 확대 ------------------------------------------------------------------
 // 3M · 1Y · 3Y 차트에서 끌어서 고른 구간을 차트 전체로 펼친다.
 
-// 확대를 허용하는 기간. 1M(약 22봉)은 확대할 일이 거의 없고, 1D · 1W 는 분봉이라
-// 끝에 실시간 점이 붙는 등 다르게 동작한다.
-const ZOOM_TF = new Set(['3M', '1Y', '3Y']);
+// 확대를 허용하는 기간. 1M(약 22봉)은 확대할 일이 거의 없다. 1D · 1W 는 전체(시간외 포함)가
+// 촘촘해 라인이라, 좁혀서 캔들로 본다(2026-12-08 사용자).
+const ZOOM_TF = new Set(['1D', '1W', '3M', '1Y', '3Y']);
+// 확대 구간을 비교하는 칸(봉 간격, ms) — 기간의 interval 별
+const ZOOM_UNIT = { '5m': 300000, '30m': 1800000, '1d': 86400000 };
 
 // 이보다 좁게 끌면 확대하지 않는다. 클릭 · 손떨림과 구분하고, 끌다가 도로 좁히면
 // 취소가 된다. 5봉은 거래일 한 주다 — 1Y(봉 약 1.2px)에서 약 6px, 3M(약 4.3px)에서는
@@ -344,8 +346,9 @@ function dragToRange(a, b, px) {
 // 날엔 봉이 하나 늘어 번호가 밀리므로, 번호가 아니라 날짜로 기억한다.
 // 비교는 UTC 날짜로 한다(renderer/data.js maFor 와 같은 규칙) — 장중 마지막 봉의 시각은
 // 마지막 체결 시각이라 갱신마다 바뀌어, 시각으로 비교하면 그 봉이 구간 밖으로 밀려난다.
-function zoomRange(times, start, end) {
-  const dayOf = (t) => Math.floor(t / 86400000);
+// 분봉은 unit(ZOOM_UNIT — 5분 · 30분 칸)으로 — 하루 안의 봉은 날짜가 모두 같다.
+function zoomRange(times, start, end, unit = ZOOM_UNIT['1d']) {
+  const dayOf = (t) => Math.floor(t / unit);
   const s = dayOf(start);
   const e = dayOf(end);
   let from = -1;
@@ -565,7 +568,7 @@ if (typeof module !== 'undefined') {
   module.exports = {
     calcRSI, rsiSeries, rsiSignal, RSI_MIN_SPAN, rsiScale, stochSeries, weekCloses, sma, bollinger, vwap, parabolicSar, volumeProfile, returnSince, monthsBack, crossings, confirmedCrosses, midnightOf, daysAgo, candleOf, candleGeom,
     CANDLE_MIN_STEP, candleMode, candleWidth, candleBody,
-    ZOOM_TF, ZOOM_MIN_BARS, ZOOM_MIN_PX, dragToRange, zoomRange, lastYears,
+    ZOOM_TF, ZOOM_UNIT, ZOOM_MIN_BARS, ZOOM_MIN_PX, dragToRange, zoomRange, lastYears,
     trendFollow, maTrend, momentum, dcaCost, reboundCheck, EGG_SURGE, EGG_HOT, EGG_PANIC, EGG_CONFIRM, EGG_ORDER, eggNext, eggSeries, eggPhase,
   };
 }

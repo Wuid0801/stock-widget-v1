@@ -34,8 +34,9 @@ if (typeof Z.dragToRange !== 'function' || typeof Z.zoomRange !== 'function') {
   check('6px 움직이면 확대한다', same(Z.dragToRange(100, 115, 6), { from: 100, to: 115 }));
   check('왼쪽으로 5px 도 확대하지 않고, 6px 은 확대한다',
     Z.dragToRange(112, 100, -5) === null && same(Z.dragToRange(115, 100, -6), { from: 100, to: 115 }));
-  check('ZOOM_TF 는 3M · 1Y · 3Y 셋뿐이다',
-    Z.ZOOM_TF.size === 3 && Z.ZOOM_TF.has('3M') && Z.ZOOM_TF.has('1Y') && Z.ZOOM_TF.has('3Y'));
+  // 1D · 1W 도 끌어서 확대 — 봉이 촘촘한 전체(시간외 포함)를 좁혀 캔들로 본다(2026-12-08 사용자)
+  check('ZOOM_TF 는 1D · 1W · 3M · 1Y · 3Y (1M · 전체는 아니다)',
+    Z.ZOOM_TF.size === 5 && ['1D', '1W', '3M', '1Y', '3Y'].every((t) => Z.ZOOM_TF.has(t)));
 }
 
 // --- 2. 날짜 → 봉 번호 -----------------------------------------------------------
@@ -65,6 +66,26 @@ const days = (n) => Array.from({ length: n }, (_, i) => d0 + i * DAY);
   check('데이터에 없는 구간이면 null',
     Z.zoomRange(times, d0 + 100 * DAY, d0 + 120 * DAY) === null);
   check('남는 봉이 5개 미만이면 null', Z.zoomRange(times, times[27], d0 + 40 * DAY) === null);
+}
+
+// --- 3. 분봉(1D · 1W) — 봉 칸 단위로 비교 -------------------------------------------
+// 하루 안의 봉은 날짜가 모두 같아 날짜로 비교하면 하루 전체가 된다. 봉 칸(5분 · 30분)으로 비교한다.
+// 끝에 끼운 현재가 점(국내 1D 를 야후로 그린 날)은 시각이 갱신마다 바뀐다.
+{
+  const M5 = 5 * 60000;
+  const t0 = Date.parse('2026-12-08T00:00:00Z'); // 09:00 KST
+  const times = Array.from({ length: 78 }, (_, i) => t0 + i * M5);
+  check('ZOOM_UNIT 은 5분봉 · 30분봉 · 일봉 칸', Z.ZOOM_UNIT && Z.ZOOM_UNIT['5m'] === M5
+    && Z.ZOOM_UNIT['30m'] === 6 * M5 && Z.ZOOM_UNIT['1d'] === DAY);
+  check('5분봉 구간을 봉 번호로 바꾼다',
+    same(Z.zoomRange(times, times[10], times[30], M5), { from: 10, to: 30 }));
+  const live = [...times.slice(0, 77), t0 + 77 * M5 + 60000]; // 확대할 때 끝 점 15:26
+  const later = [...times.slice(0, 77), t0 + 77 * M5 + 200000]; // 다음 갱신 15:28:20
+  check('끝 점 시각이 같은 칸 안에서 바뀌어도 구간에 남는다',
+    same(Z.zoomRange(later, live[60], live[77], M5), { from: 60, to: 77 }));
+  const next = [...times, t0 + 78 * M5]; // 새 5분봉이 붙었다
+  check('새 봉이 붙어도 같은 구간', same(Z.zoomRange(next, times[10], times[30], M5), { from: 10, to: 30 }));
+  check('칸 단위를 안 주면 일봉 — 하루 안의 봉은 모두 한 날', same(Z.zoomRange(times, times[10], times[30]), { from: 0, to: 77 }));
 }
 
 console.log(`\n${fails === 0 ? 'PASS' : 'FAIL'}: 실패 ${fails}건`);

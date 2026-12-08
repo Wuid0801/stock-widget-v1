@@ -2998,7 +2998,8 @@ await test('candle basis: drawChart draws candles, the price axis and the toolti
 
   // 1D · 1W 도 봉 간격이 3px 이상이면 캔들(2026-12-08 사용자) — 간격은 그림 칸 폭(캔버스 폭 − 오른쪽 가격 축)을 보이는 봉 수로 나눈 것
   const N = 78; // 1D 정규장 5분봉
-  const bars = JSON.stringify({ closes: Array.from({ length: N }, (_, i) => 100 + (i % 5)), times: Array.from({ length: N }, (_, i) => i),
+  const T = Array.from({ length: N }, (_, i) => Date.parse('2026-12-08T00:00:00Z') + i * 300000);
+  const bars = JSON.stringify({ closes: Array.from({ length: N }, (_, i) => 100 + (i % 5)), times: T,
     up: true, volumes: new Array(N).fill(1), opens: Array.from({ length: N }, (_, i) => 100 + ((i + 1) % 5)),
     highs: new Array(N).fill(106), lows: new Array(N).fill(99) });
   const canvas = c.document.getElementById('chart');
@@ -3007,8 +3008,14 @@ await test('candle basis: drawChart draws candles, the price axis and the toolti
   assert.notEqual(JSON.stringify(configs.at(-1).options.plugins.candle), '{}', '넓은 창의 1D 는 캔들');
   canvas.clientWidth = 200; // 간격 약 2px — 1D 전체(시간외 포함 144~192봉)와 같은 촘촘함
   run(`drawChart(${bars});`);
-  assert.notEqual(JSON.stringify(configs.at(-1).options.plugins.candle), '{}', '1D 는 봉이 촘촘해도 캔들(2026-12-08 사용자)');
-  assert.ok(modeStep >= 3, '1D 는 촘촘해도 전환 아이콘이 보인다(아이콘이 같은 간격으로 판단)');
+  assert.equal(JSON.stringify(configs.at(-1).options.plugins.candle), '{}', '좁은 창의 1D 는 봉이 촘촘해 라인(2026-12-08 사용자)');
+  assert.ok(modeStep < 3, '전환 아이콘도 숨는다');
+  // 끌어서 확대하면 1D 도 봉이 넓어져 캔들 — 구간은 5분 칸으로 기억한다(날짜로는 하루 전체가 한 구간)
+  run(`zoom = { start: ${T[40]}, end: ${T[77]} }; drawChart(${bars});`);
+  assert.notEqual(JSON.stringify(configs.at(-1).options.plugins.candle), '{}', '확대한 1D 는 캔들');
+  assert.deepEqual([configs.at(-1).options.scales.x.min, configs.at(-1).options.scales.x.max], [40, 77], '고른 5분봉 구간만');
+  assert.ok(modeStep >= 3, '확대하면 전환 아이콘이 보인다');
+  run('zoom = null;');
   run(`state.timeframe = '1W'; drawChart(${bars});`);
   assert.equal(JSON.stringify(configs.at(-1).options.plugins.candle), '{}', '1W 는 좁은 창에서 봉이 촘촘해 라인');
   canvas.clientWidth = 600;
