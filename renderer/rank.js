@@ -171,8 +171,10 @@ function marketExtraRow(key) {
       d5: null, d5Unit: '%', valueText: `${signed(last.foreign)}억`, dayText: '', dayTone: last.foreign,
       d5Text: n ? `${n}일 연속 순${last.foreign > 0 ? '매수' : '매도'}` : '—',
       // 이름 아래 첫 줄에 오른쪽 값의 날짜, 둘째 줄에 오늘 잠정 — 한 줄로는 기본 너비(340px)에서 잠정 숫자가 잘린다
-      note: `${mmdd(last.date)} 확정${today ? `\n오늘 잠정 ${signed(today.foreign)}억` : ''}`,
-      title: `외국인 순매수(억 원) ${mmdd(last.date)} 확정\n20:30 전 오늘 값은 잠정`,
+      // 오늘 잠정은 main 이 다음 금융 장중 수급(실시간)의 마지막 값으로 바꿔 둔다(at = 그 시각) — 네이버 선물은 20분 늦었다(2026-12-08)
+      note: `${mmdd(last.date)} 확정${today ? `\n오늘 잠정 ${signed(today.foreign)}억${Number.isFinite(today.at)
+        ? ` · ${new Date(today.at + 9 * 3600000).toISOString().slice(11, 16)}` : ''}` : ''}`,
+      title: `외국인 순매수(억 원) ${mmdd(last.date)} 확정\n20:30 전 오늘 값은 잠정${today && Number.isFinite(today.at) ? ' — 장중 수급(다음 금융, 실시간)의 그 시각 값' : ''}`,
       spark: done.slice(-20).map((f) => f.foreign) };
   }
   // HYOAS · CURVE(미국 장단기 금리차 10년 − 2년, %p — 2026-11-03)는 FRED 날마다 값이라 같은 모양

@@ -1064,6 +1064,17 @@ ipcMain.handle('market:extras', async () => {
     out[names[i]] = p.status === 'fulfilled' ? p.value : null;
     if (p.status === 'rejected') out.errors[names[i]] = p.reason?.message || '알 수 없는 오류';
   });
+  // 오늘 잠정(20:30 확정 전) 수급은 다음 금융 장중 수급(실시간)의 마지막 값으로 — 네이버 선물 수급은 20분 늦어 같은 화면의 장중 수급 줄과
+  // 갈렸다(2026-12-08 14:54 사용자 화면: 네이버 +148억 = 다음 금융의 14:34 값, 다음 금융 14:54 는 -137억). 확정된 지난 날은 네이버 그대로.
+  // 다음 금융의 마지막 값이 다른 날이면(장 전 — 아직 어제) 바꾸지 않는다. at = 그 값의 시각
+  for (const [part, venue] of [['spotFlows', 'spot'], ['futFlows', 'fut']]) {
+    const row = out[part] && out[part][out[part].length - 1];
+    const live = out.intraday && out.intraday[venue];
+    const last = live && live[live.length - 1];
+    if (row && !row.final && last && kstDay(last.t) === row.date) {
+      Object.assign(row, { foreign: last.foreign, personal: last.individual, inst: last.institution, at: last.t });
+    }
+  }
   return { ...out, at: new Date(now).toISOString() };
 });
 

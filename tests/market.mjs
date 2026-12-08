@@ -269,6 +269,30 @@ const futRow = (t, p, f, inst, corp, pension) => ({ date: `2026-10-30 ${t}:00`, 
     { t: kst('2026-10-30T14:25'), individual: 434, foreign: 203, institution: -541, pension: 130, corp: -96 }]), JSON.stringify(r.intraday?.fut));
   check('프로그램: 코스피의 지금 값(억 원)', r.intraday?.program === -419, JSON.stringify(r.intraday?.program));
 
+  // 오늘 잠정(20:30 전)은 다음 금융 장중 수급(실시간)의 마지막 값 — 네이버 선물 수급은 20분 늦어 같은 화면의 장중 수급 줄과 갈렸다
+  // (2026-12-08 14:54 사용자 화면: 네이버 오늘 잠정 +148억 = 다음 금융의 14:34 값, 다음 금융 14:54 는 -137억)
+  reply.kospiDay = [...base().kospiDay, day('20261030', 5600)];
+  reply.spot = (d) => (d === '20261030' ? trend(d, '-12,000') : trend(d, SPOT[d]));
+  reply.fut = (d) => (d === '20261030' ? trend(d, '+148') : trend(d, FUT[d]));
+  // 새로 띄운 main — 앞 구획(5)이 10/30 선물을 확정으로 기억해 두었다
+  const fresh = loadMain({ globals: { fetch: fakeFetch, AbortSignal, Date: FixedDate }, electron: { net: { fetch: fakeFetch } } });
+  r = await fresh['market:extras']({});
+  const todayFut = r.futFlows?.at(-1);
+  check('오늘 잠정 선물은 다음 금융 장중의 마지막 값(14:25 외국인 +203 · 개인 434 · 기관 -541) — 네이버의 20분 늦은 +148 대신',
+    todayFut?.date === '20261030' && todayFut.final === false && todayFut.foreign === 203 && todayFut.personal === 434 && todayFut.inst === -541
+    && todayFut.at === kst('2026-10-30T14:25'), JSON.stringify(todayFut));
+  const todaySpot = r.spotFlows?.at(-1);
+  check('현물 오늘 잠정도 같은 규칙', todaySpot?.foreign === -13737 && todaySpot.personal === 7761 && todaySpot.inst === 3670
+    && todaySpot.at === kst('2026-10-30T14:25'), JSON.stringify(todaySpot));
+  const past = r.futFlows?.find((f) => f.date === '20261027');
+  check('확정된 지난 날은 네이버 그대로', past?.foreign === 6185 && past.final === true && !('at' in past), JSON.stringify(past));
+  const keepSpot = reply.daumSpot;
+  reply.daumSpot = { code: 200, data: [{ ...spotRow('15:30', 1, -1, 0, 0, 0), date: '2026-10-29 15:30:00' }] };
+  r = await fresh['market:extras']({});
+  check('다음 금융의 마지막 값이 다른 날이면(장 전 — 아직 어제) 네이버 그대로', r.spotFlows?.at(-1).foreign === -12000 && !('at' in r.spotFlows.at(-1)),
+    JSON.stringify(r.spotFlows?.at(-1)));
+  Object.assign(reply, { daumSpot: keepSpot, kospiDay: base().kospiDay, spot: base().spot, fut: base().fut });
+
   reply.daumQuotes = { status: 500 };
   reply.daumFut = new TypeError('fetch failed');
   r = await extras();
