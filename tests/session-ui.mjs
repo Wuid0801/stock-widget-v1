@@ -809,7 +809,7 @@ await test('indicators: drawChart draws the band as a filled pair, VWAP on the p
   const configs = [];
   Object.assign(c, {
     Chart: class { constructor(_el, cfg) { configs.push(cfg); } destroy() {} },
-    extBandPlugin: {}, profilePlugin: {}, candlePlugin: {}, hLinePlugin: {}, crossMarkPlugin: {}, crosshairPlugin: {}, zoomBoxPlugin: {}, paneNavPlugin: {},
+    extBandPlugin: {}, bandEdgePlugin: {}, profilePlugin: {}, candlePlugin: {}, hLinePlugin: {}, crossMarkPlugin: {}, crosshairPlugin: {}, zoomBoxPlugin: {}, paneNavPlugin: {},
     renderChartMode() {}, renderMaLegend() {}, bindChartLeave() {},
     hexA: (_hex, a) => `a${a}`, cssVar: (n) => n,
   });
@@ -1014,7 +1014,7 @@ await test('indicators: drawChart draws SAR as dots on the price axis, red below
   const configs = [];
   Object.assign(c, {
     Chart: class { constructor(_el, cfg) { configs.push(cfg); } destroy() {} },
-    extBandPlugin: {}, profilePlugin: {}, candlePlugin: {}, hLinePlugin: {}, crossMarkPlugin: {}, crosshairPlugin: {}, zoomBoxPlugin: {}, paneNavPlugin: {},
+    extBandPlugin: {}, bandEdgePlugin: {}, profilePlugin: {}, candlePlugin: {}, hLinePlugin: {}, crossMarkPlugin: {}, crosshairPlugin: {}, zoomBoxPlugin: {}, paneNavPlugin: {},
     renderChartMode() {}, renderMaLegend() {}, bindChartLeave() {},
     hexA: (_hex, a) => `a${a}`, cssVar: (n) => n,
   });
@@ -1256,7 +1256,7 @@ await test('indicators: drawChart puts RSI and its signal in their own pane unde
   const configs = [];
   Object.assign(c, {
     Chart: class { constructor(_el, cfg) { configs.push(cfg); } destroy() {} },
-    extBandPlugin: {}, profilePlugin: {}, candlePlugin: {}, hLinePlugin: {}, crossMarkPlugin: {}, crosshairPlugin: {}, zoomBoxPlugin: {}, paneNavPlugin: {},
+    extBandPlugin: {}, bandEdgePlugin: {}, profilePlugin: {}, candlePlugin: {}, hLinePlugin: {}, crossMarkPlugin: {}, crosshairPlugin: {}, zoomBoxPlugin: {}, paneNavPlugin: {},
     renderChartMode() {}, renderMaLegend() {}, bindChartLeave() {},
     hexA: (_hex, a) => `a${a}`, cssVar: (n) => n,
   });
@@ -1353,7 +1353,7 @@ await test('chart: the price axis fits the visible prices only, so overlays do n
   const configs = [];
   Object.assign(c, {
     Chart: class { constructor(_el, cfg) { configs.push(cfg); } destroy() {} },
-    extBandPlugin: {}, profilePlugin: {}, candlePlugin: {}, hLinePlugin: {}, crossMarkPlugin: {}, crosshairPlugin: {}, zoomBoxPlugin: {}, paneNavPlugin: {},
+    extBandPlugin: {}, bandEdgePlugin: {}, profilePlugin: {}, candlePlugin: {}, hLinePlugin: {}, crossMarkPlugin: {}, crosshairPlugin: {}, zoomBoxPlugin: {}, paneNavPlugin: {},
     renderChartMode() {}, renderMaLegend() {}, bindChartLeave() {},
     hexA: () => 'x', cssVar: (n) => n,
   });
@@ -1375,7 +1375,7 @@ await test('indicators: the RSI pane fits the visible bars when zoomed, like the
   const configs = [];
   Object.assign(c, {
     Chart: class { constructor(_el, cfg) { configs.push(cfg); } destroy() {} },
-    extBandPlugin: {}, profilePlugin: {}, candlePlugin: {}, hLinePlugin: {}, crossMarkPlugin: {}, crosshairPlugin: {}, zoomBoxPlugin: {}, paneNavPlugin: {},
+    extBandPlugin: {}, bandEdgePlugin: {}, profilePlugin: {}, candlePlugin: {}, hLinePlugin: {}, crossMarkPlugin: {}, crosshairPlugin: {}, zoomBoxPlugin: {}, paneNavPlugin: {},
     renderChartMode() {}, renderMaLegend() {}, bindChartLeave() {},
     hexA: () => 'x', cssVar: (n) => n,
   });
@@ -1408,7 +1408,7 @@ await test('indicators: the stochastic takes the RSI pane with K, D and the 20 /
   const configs = [];
   Object.assign(c, {
     Chart: class { constructor(_el, cfg) { configs.push(cfg); } destroy() {} },
-    extBandPlugin: {}, profilePlugin: {}, candlePlugin: {}, hLinePlugin: {}, crossMarkPlugin: {}, crosshairPlugin: {}, zoomBoxPlugin: {}, paneNavPlugin: {},
+    extBandPlugin: {}, bandEdgePlugin: {}, profilePlugin: {}, candlePlugin: {}, hLinePlugin: {}, crossMarkPlugin: {}, crosshairPlugin: {}, zoomBoxPlugin: {}, paneNavPlugin: {},
     renderChartMode() {}, bindChartLeave() {}, maColor: () => '#000',
     hexA: (_hex, a) => `a${a}`, cssVar: (n) => n,
   });
@@ -2715,7 +2715,7 @@ await test('indicators: the comparison line is a dashed line on the price axis w
   const node = () => ({ style: {}, kids: [], append(t) { this.text = t; }, appendChild(k) { this.kids.push(k); } });
   Object.assign(c, {
     Chart: class { constructor(_el, cfg) { configs.push(cfg); } destroy() {} },
-    extBandPlugin: {}, profilePlugin: {}, candlePlugin: {}, hLinePlugin: {}, crossMarkPlugin: {}, crosshairPlugin: {}, zoomBoxPlugin: {}, paneNavPlugin: {},
+    extBandPlugin: {}, bandEdgePlugin: {}, profilePlugin: {}, candlePlugin: {}, hLinePlugin: {}, crossMarkPlugin: {}, crosshairPlugin: {}, zoomBoxPlugin: {}, paneNavPlugin: {},
     renderChartMode() {}, bindChartLeave() {}, maColor: () => '#000', hexA: (_hex, a) => `a${a}`, cssVar: (n) => n,
   });
   c.document.createElement = () => node();
@@ -2772,7 +2772,7 @@ await test('tooltip: the price line carries its change in the up/down colour, wi
   const configs = [];
   Object.assign(c, {
     Chart: class { constructor(_el, cfg) { configs.push(cfg); } destroy() {} },
-    extBandPlugin: {}, profilePlugin: {}, candlePlugin: {}, hLinePlugin: {}, crossMarkPlugin: {}, crosshairPlugin: {}, zoomBoxPlugin: {}, paneNavPlugin: {},
+    extBandPlugin: {}, bandEdgePlugin: {}, profilePlugin: {}, candlePlugin: {}, hLinePlugin: {}, crossMarkPlugin: {}, crosshairPlugin: {}, zoomBoxPlugin: {}, paneNavPlugin: {},
     renderChartMode() {}, renderMaLegend() {}, bindChartLeave() {}, hexA: () => 'x', cssVar: (n) => n,
   });
   run(`lastProfile = null; state.timeframe = '1M';
@@ -2824,7 +2824,7 @@ await test('indicators: volume profile is computed over the visible range and dr
   const configs = [];
   Object.assign(c, {
     Chart: class { constructor(_el, cfg) { configs.push(cfg); } destroy() {} },
-    extBandPlugin: {}, profilePlugin: {}, candlePlugin: {}, hLinePlugin: {}, crossMarkPlugin: {}, crosshairPlugin: {}, zoomBoxPlugin: {}, paneNavPlugin: {},
+    extBandPlugin: {}, bandEdgePlugin: {}, profilePlugin: {}, candlePlugin: {}, hLinePlugin: {}, crossMarkPlugin: {}, crosshairPlugin: {}, zoomBoxPlugin: {}, paneNavPlugin: {},
     renderChartMode() {}, renderMaLegend() {}, bindChartLeave() {},
     hexA: () => 'x', cssVar: (n) => n,
   });
@@ -2965,7 +2965,7 @@ await test('candle basis: drawChart draws candles, the price axis and the toolti
   let modeStep; // drawChart 가 전환 아이콘에 넘긴 봉 간격
   Object.assign(c, {
     Chart: class { constructor(_el, cfg) { configs.push(cfg); } destroy() {} },
-    extBandPlugin: {}, profilePlugin: {}, candlePlugin: {}, hLinePlugin: {}, crossMarkPlugin: {}, crosshairPlugin: {}, zoomBoxPlugin: {}, paneNavPlugin: {},
+    extBandPlugin: {}, bandEdgePlugin: {}, profilePlugin: {}, candlePlugin: {}, hLinePlugin: {}, crossMarkPlugin: {}, crosshairPlugin: {}, zoomBoxPlugin: {}, paneNavPlugin: {},
     renderChartMode(s) { modeStep = s; }, renderMaLegend() {}, bindChartLeave() {}, hexA: () => 'x', cssVar: (n) => n,
   });
   run(`state.timeframe = '1M'; state.chartMode = 'candle';
@@ -2984,8 +2984,14 @@ await test('candle basis: drawChart draws candles, the price axis and the toolti
   // 캔들이면 x축 양끝에 봉 반 칸 여백(Chart.js offset) — 없으면 첫 · 마지막 봉이 그림 칸 끝선 위에 놓여 캔들 몸통 반쪽이
   // 그림 칸 밖으로 나가 잘렸다(2026-12-04 사용자 화면, 미국채 10년 1M)
   assert.equal(cfg.options.scales.x.offset, true, '캔들이면 양끝 여백');
+  // 볼린저 채움(fill '+1')은 첫 · 마지막 봉 가운데에서 끝나 여백 반 칸이 비었다 — 양끝 캔들의 바깥 절반이 밴드 밖(2026-12-09
+  // 사용자 화면, 맨 오른쪽 캔들). bandEdgePlugin 이 끝 값으로 반 칸 늘려 칠한다
+  run('drawChart({ ...arg_, bands: { upper: [110, 125], lower: [95, 100] } });');
+  assert.equal(JSON.stringify(configs.at(-1).options.plugins.bandEdge), '{"bands":{"upper":[110,125],"lower":[95,100]}}', '캔들이면 밴드 끝을 늘린다');
 
-  run("state.chartMode = 'line'; drawChart(arg_);");
+  run("state.chartMode = 'line'; drawChart({ ...arg_, bands: { upper: [110, 125], lower: [95, 100] } });");
+  assert.equal(JSON.stringify(configs.at(-1).options.plugins.bandEdge), '{}', '선은 여백이 없어 늘릴 것도 없다');
+  run("drawChart(arg_);");
   cfg = configs.at(-1);
   assert.equal(JSON.stringify(cfg.options.plugins.candle), '{}', '라인이면 캔들이 없다');
   assert.equal(cfg.options.scales.x.offset, false, '선은 지금처럼 끝까지 닿는다');
@@ -4639,7 +4645,7 @@ await test('drawChart draws the volume bars first, under every other dataset', (
   const configs = [];
   Object.assign(c, {
     Chart: class { constructor(_el, cfg) { configs.push(cfg); } destroy() {} },
-    extBandPlugin: {}, profilePlugin: {}, candlePlugin: {}, hLinePlugin: {}, crossMarkPlugin: {}, crosshairPlugin: {}, zoomBoxPlugin: {}, paneNavPlugin: {},
+    extBandPlugin: {}, bandEdgePlugin: {}, profilePlugin: {}, candlePlugin: {}, hLinePlugin: {}, crossMarkPlugin: {}, crosshairPlugin: {}, zoomBoxPlugin: {}, paneNavPlugin: {},
     renderChartMode() {}, renderMaLegend() {}, bindChartLeave() {},
     hexA: () => 'rgba(0,0,0,0)', cssVar: () => '#000000',
   });
@@ -4752,7 +4758,7 @@ await test('3Y labels read like 1Y: YY/MM axis, full date in the tooltip, MM/DD 
   const configs = [];
   Object.assign(c, {
     Chart: class { constructor(_el, cfg) { configs.push(cfg); } destroy() {} },
-    extBandPlugin: {}, profilePlugin: {}, candlePlugin: {}, hLinePlugin: {}, crossMarkPlugin: {}, crosshairPlugin: {}, zoomBoxPlugin: {}, paneNavPlugin: {},
+    extBandPlugin: {}, bandEdgePlugin: {}, profilePlugin: {}, candlePlugin: {}, hLinePlugin: {}, crossMarkPlugin: {}, crosshairPlugin: {}, zoomBoxPlugin: {}, paneNavPlugin: {},
     renderChartMode() {}, renderMaLegend() {}, bindChartLeave() {},
     hexA: () => 'rgba(0,0,0,0)', cssVar: () => '#000000',
   });

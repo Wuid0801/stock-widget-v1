@@ -394,6 +394,35 @@ const extBandPlugin = {
   },
 };
 
+// 볼린저 밴드 채움을 양끝 바깥 반 칸까지. 캔들이면 x축 양끝에 봉 반 칸 여백(offset)이 생기는데, 채움(fill '+1')은
+// 첫 · 마지막 봉 가운데에서 끝나 양끝 캔들의 바깥 절반이 밴드 밖에 놓였다(2026-12-09 사용자 화면). 끝 값 그대로 반 칸 칠한다.
+const bandEdgePlugin = {
+  id: 'bandEdge',
+  beforeDatasetsDraw(c, _args, opts) {
+    const b = opts && opts.bands;
+    if (!b) return;
+    const ok = (i) => b.upper[i] != null && b.lower[i] != null;
+    const first = b.upper.findIndex((_, i) => ok(i));
+    if (first < 0) return;
+    let last = b.upper.length - 1;
+    while (!ok(last)) last--;
+    const sx = c.scales.x;
+    const sy = c.scales.y;
+    const half = (b.upper.length > 1 ? Math.abs(sx.getPixelForValue(1) - sx.getPixelForValue(0)) : sx.width) / 2;
+    const ctx = c.ctx;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(c.chartArea.left, sy.top, c.chartArea.width, sy.bottom - sy.top); // 가격 칸 안만 — 밴드 데이터셋과 같다
+    ctx.clip();
+    ctx.fillStyle = cssVar('--bb-fill');
+    for (const [i, x0] of [[first, sx.getPixelForValue(first) - half], [last, sx.getPixelForValue(last)]]) {
+      const top = sy.getPixelForValue(b.upper[i]);
+      ctx.fillRect(x0, top, half, sy.getPixelForValue(b.lower[i]) - top);
+    }
+    ctx.restore();
+  },
+};
+
 // 매물대(보조 지표) — 가격대별 거래량을 차트 오른쪽 끝에서 왼쪽으로 옅은 가로 막대로. 가장 긴 막대가
 // 차트 폭의 30% 이고, 가장 많이 거래된 칸은 진하게. 선 · 캔들 뒤에 깔려야 해서 beforeDatasetsDraw 다.
 // 칸의 위아래는 y축이 그 가격을 두는 자리라 축 범위가 바뀌어도 맞는다.
@@ -634,7 +663,7 @@ function drawChart(arg) {
 
   chart = new Chart(document.getElementById('chart'), {
     type: 'line',
-    plugins: [extBandPlugin, profilePlugin, candlePlugin, hLinePlugin, crossMarkPlugin, crosshairPlugin, zoomBoxPlugin, paneNavPlugin],
+    plugins: [extBandPlugin, bandEdgePlugin, profilePlugin, candlePlugin, hLinePlugin, crossMarkPlugin, crosshairPlugin, zoomBoxPlugin, paneNavPlugin],
     data: {
       // 1Y · 3Y 를 확대하면 몇 주 · 몇 달만 보이므로 연/월 라벨로는 눈금이 같은 값으로
       // 반복된다(26/03 · 26/03 · 26/04). 그때는 1M · 3M 과 같은 월/일로 쓴다.
@@ -821,6 +850,7 @@ function drawChart(arg) {
         crossMark: { list: crosses },
         candle: candles ? cb : {},
         extBand: { ext },
+        bandEdge: candles && bands ? { bands } : {}, // 캔들일 때만 양끝 여백이 있다
         profile: { profile: lastProfile },
         tooltip: {
           // 이동평균 값은 툴팁이 아니라 위쪽 범례에 띄운다.
