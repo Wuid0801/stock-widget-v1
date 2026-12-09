@@ -562,6 +562,58 @@ const past = (date) => ({ kind: 'irPast', title: '잠정실적 공시', date });
   check('홈페이지 — 회사 정보의 http(s) 주소만(scheme 없는 www.… 도), 렌더러가 준 주소 · javascript: · 회사 정보 없음은 열지 않는다',
     same(home, [true, true, false, false, false, false, false, false]) && same(opened, ['https://www.samsung.com/sec', 'http://www.kakaocorp.com/']),
     `${JSON.stringify(home)} ${JSON.stringify(opened)}`);
+
+  // 커뮤니티(시장 순위 창, 2026-12-09 — 앱 안에서 읽는다) — 다음 금융 종목토론. 모양은 같은 날 브라우저 실측(본문 content 는 태그 없는
+  // 글자에 &quot; 같은 표기, 닉네임 daumName 은 옮기지 않는다)
+  blocked = ['finance.daum.net'];
+  let tk = await handlers['daum:talks']({});
+  check('커뮤니티 — 둘 다 못 받으면 ok:false', tk.ok === false && typeof tk.error === 'string', JSON.stringify(tk));
+  blocked = [];
+  Object.assign(DAUM, {
+    '/content/debate/popular?type=STOCK': { data: [{ symbolCode: 'A005930', name: '삼성전자', change: 'FALL', changeRate: 0.0235294118, hitCount: 70 },
+      { symbolCode: 'US.AAPL', name: '코드 이상' }] },
+    '/content/debates/?page=1': { currentPage: 1, totalCount: 548514, totalPages: 27426, data: { notice: [{ id: 1172363, title: '공지' }], posts: [
+      { id: 1180206, title: '이래서 주식은 매수가 &quot;중요&quot; ', content: ' &quot;비싸게&quot; 사면 &lt;의미&gt; 없음 &amp; 끝&#33; &#99999999; ',
+        daumName: '닉네임', createdAt: '2026-12-09 16:02:28' },
+      { id: 'https://evil', title: '번호가 아님', createdAt: '2026-12-09 16:00:00' }, { id: 1180200, title: '  ', createdAt: '2026-12-09 15:59:00' }] } },
+    '/content/debates/A005930?symbolCode=A005930&page=1&': { data: { notice: [], posts: [{ id: 13580510, title: '덜 오르는 이유?', content: '본문', createdAt: '2026-12-09 13:47:57' }] } },
+    '/content/debates/?page=2&': { totalPages: 27426, data: { posts: [{ id: 1180180, title: '둘째 쪽 글', content: '본문 2', createdAt: '2026-12-09 15:30:00' }] } },
+    '/content/debates/A005930?symbolCode=A005930&page=3&': { totalPages: '9', data: { posts: [{ id: 13580400, title: '종목 셋째 쪽', createdAt: '2026-12-09 11:00:00' }] } },
+  });
+  calls.length = 0;
+  tk = await handlers['daum:talks']({});
+  check('커뮤니티 — 인기 종목(코드 · 이름 · 등락률, 코드가 이상한 줄은 뺀다) · 최신 글(번호 · 제목 · 본문 · 시각, 표기는 풀고 닉네임은 없다, 공지 · 번호 아닌 것 · 빈 제목은 뺀다)',
+    tk.ok && same(tk.popular.map((x) => [x.code, x.name]), [['005930', '삼성전자']]) && Math.abs(tk.popular[0].pct + 2.35294118) < 1e-6
+    && same(tk.posts, [{ id: '1180206', title: '이래서 주식은 매수가 "중요"', body: '"비싸게" 사면 <의미> 없음 & 끝! &#99999999;', at: '2026-12-09 16:02' }])
+    && tk.pages === 27426, JSON.stringify(tk));
+  check('커뮤니티 — 두 곳 모두 Referer · 시간 제한', calls.length === 2 && calls.every((c) => c.signal && c.referer === 'https://finance.daum.net/'),
+    calls.map((c) => c.url).join(' '));
+  blocked = ['/content/debate/popular'];
+  tk = await handlers['daum:talks']({});
+  check('커뮤니티 — 한쪽만 받아도 ok, 못 받은 쪽은 null', tk.ok && tk.popular === null && tk.posts.length === 1, JSON.stringify(tk));
+  blocked = [];
+  calls.length = 0;
+  tk = await handlers['daum:talks']({}, '005930');
+  check('커뮤니티 — 종목 코드를 주면 그 종목 게시판 글만(인기 종목은 묻지 않는다)', tk.ok && tk.popular === null && calls.length === 1
+    && same(tk.posts, [{ id: '13580510', title: '덜 오르는 이유?', body: '본문', at: '2026-12-09 13:47' }]) && tk.pages === null, JSON.stringify(tk));
+  // 쪽 넘기기(2026-12-09) — 토론 게시판은 어느 쪽이든 인기 종목도(사용자 요청 "쪽을 넘겨도 유지"), 전체 쪽 수는 totalPages 가 정수일 때만
+  calls.length = 0;
+  tk = await handlers['daum:talks']({}, null, 2);
+  check('커뮤니티 — 토론 게시판 2쪽은 그 쪽 글과 인기 종목', tk.ok && same(tk.popular.map((x) => x.code), ['005930']) && tk.pages === 27426
+    && calls.length === 2 && same(tk.posts.map((x) => x.id), ['1180180']), `${JSON.stringify(tk)} ${calls.map((c) => c.url).join(' ')}`);
+  tk = await handlers['daum:talks']({}, '005930', 3);
+  check('커뮤니티 — 종목 게시판도 쪽을 넘긴다(쪽 수가 글자면 모른다)', tk.ok && tk.pages === null && same(tk.posts.map((x) => [x.id, x.body]), [['13580400', '']]),
+    JSON.stringify(tk));
+  calls.length = 0;
+  const badCode = [await handlers['daum:talks']({}, '../x'), await handlers['daum:talks']({}, 'https://evil.example'),
+    await handlers['daum:talks']({}, null, 0), await handlers['daum:talks']({}, null, '2'), await handlers['daum:talks']({}, '005930', 1.5),
+    await handlers['daum:talks']({}, null, 100001)];
+  check('커뮤니티 — 코드 · 쪽이 이상하면 묻지 않고 잘못된 요청', badCode.every((x) => x.ok === false && x.error === '잘못된 요청') && calls.length === 0,
+    JSON.stringify(badCode));
+  blocked = ['finance.daum.net'];
+  tk = await handlers['daum:talks']({}, '005930');
+  check('커뮤니티 — 종목 게시판을 못 받으면 ok:false', tk.ok === false && typeof tk.error === 'string', JSON.stringify(tk));
+  blocked = [];
 }
 
 console.log(fails ? `\nFAIL: ${fails}건` : '\nPASS: 실패 0건');

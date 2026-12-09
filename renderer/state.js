@@ -456,6 +456,8 @@ let rankView = { market: 'kr', kind: 'search', group: null };
 const rankCache = new Map(); // 'kr|up' · 'kr|industry|278' -> { at, d(naver:rank 응답) }
 const rankLoading = new Set();
 let rankShown = { key: null, html: null }; // 지금 목록에 쓴 것
+let talkOpen = null; // 커뮤니티에서 본문을 펼친 글 번호(한 번에 하나)
+let talkPage = 1; // 커뮤니티 글 목록의 지금 쪽(20건씩)
 const RANK_TTL = 60000;
 
 // 키마다 받아 기억하는 응답(순위 · 종목 지표) — 받는 중이면 또 묻지 않는다. 다시 받다 실패하면 있던 것을 둔다. 받으면

@@ -1,4 +1,4 @@
-// renderer/rank.js — 시장 순위 패널과 시장 지표 화면(데드캣 점검 · 코스톨라니 달걀).
+// renderer/rank.js — 시장 순위 패널과 시장 지표 화면(데드캣 점검 · 코스톨라니 달걀) · 커뮤니티 화면(다음 금융 종목토론).
 
 // --- 시장 순위 -------------------------------------------------------------------
 // 헤더의 순위 버튼이 여는 패널(검색 · 설정과 같은 덮개). 데이터는 main 의 naver:rank — 열려 있는 동안 지금 보는
@@ -380,26 +380,57 @@ function marketHtml() {
     + out.join('');
 }
 
+// 커뮤니티 화면(cm, 2026-12-09 사용자 요청 — 앱 안에서 읽는다) — 다음 금융 종목토론(main 의 daum:talks). 첫 화면은 토론 인기 종목과
+// 토론 게시판 최신 글, 인기 종목을 누르면 그 종목 게시판의 최신 글(g — rankView.group, 맨 위 ← 줄로 돌아온다). 글을 누르면 그 아래에
+// 본문을 펼친다(talkOpen, 한 번에 하나 — 다시 누르면 접는다). 글 목록은 20건씩 쪽으로 넘긴다(talkPage — 머리줄 오른쪽과 맨 아래의
+// ‹ N쪽 ›, 2026-12-09 사용자 요청). 토론 인기 종목은 토론 게시판의 어느 쪽에서나 위에 둔다. 닉네임은 main 이 옮기지 않는다. 거르지 않는다.
+function talksHtml(d, g, page) {
+  const back = g ? `<div class="hit rback" data-back="1" title="커뮤니티 첫 화면으로">← <span class="hname">${esc(g.name)} 토론</span>`
+    + `${g.pct == null ? '' : rankPct(g.pct)}</div>` : '';
+  if (!d) return `${back}<div class="qhint">토론 글을 불러오는 중…</div>`;
+  if (!d.ok) return `${back}<div class="qhint">토론 글을 불러오지 못했습니다 (${esc(d.error || '알 수 없는 오류')})</div>`;
+  const pager = `<span class="tpager"><button data-tpage="-1" title="앞 쪽"${page > 1 ? '' : ' disabled'}>‹</button>${page}쪽`
+    + `<button data-tpage="1" title="다음 쪽"${d.pages != null && page >= d.pages ? ' disabled' : ''}>›</button></span>`;
+  const pop = (d.popular || []).map((s, i) => `<div class="hit rrow" data-tp="${i}" title="누르면 ${esc(s.name)} 토론 글">`
+    + `<span class="rk">${i + 1}</span><span class="hname">${esc(s.name)}</span>${s.pct == null ? '' : rankPct(s.pct)}</div>`).join('');
+  const posts = (d.posts || []).map((p) => `<div class="hit rrow" data-talk="${esc(p.id)}" title="${esc(p.title)} — 누르면 본문 ${p.id === talkOpen ? '접기' : '보기'}">`
+    + `<span class="rat">${p.at ? `${p.at.slice(5, 10).replace('-', '/')} ${p.at.slice(11)}` : ''}</span><span class="hname">${esc(p.title)}</span></div>`
+    + (p.id === talkOpen ? `<div class="talkbody"><b>${esc(p.title)}</b>\n${esc(p.body || '(본문 없음)')}</div>` : '')).join('');
+  const body = (pop ? `<div class="qhint rnote">토론 인기 종목 · 다음 금융 · 누르면 그 종목 글</div>${pop}` : '')
+    + (posts ? `<div class="qhint rnote tphead">${g ? '최신 글' : '토론 게시판 최신 글'} · 다음 금융 · 거르지 않음 · 누르면 본문${pager}</div>`
+      + `${posts}<div class="tpfoot">${pager}</div>` : '');
+  return back + (body || `<div class="qhint">토론 글이 없습니다</div>${page > 1 ? `<div class="tpfoot">${pager}</div>` : ''}`);
+}
+
+// 커뮤니티 캐시 · 화면의 열쇠 — 토론 게시판 1쪽 'cm', 종목 'cm|005930', 2쪽부터 '…|p2'
+function talkKey(code, page) {
+  return `cm${code ? `|${code}` : ''}${page > 1 ? `|p${page}` : ''}`;
+}
+
 // 시장 · 탭 버튼과 목록을 지금 보는 것으로 그린다. 같은 목록이면 다시 쓰지 않는다(30초마다 다시 쓰면
-// 내려 둔 스크롤이 맨 위로 튄다). 탭이 바뀌면 맨 위부터. 지표 화면(mk)은 탭 줄이 없다.
+// 내려 둔 스크롤이 맨 위로 튄다). 탭이 바뀌면 맨 위부터. 지표 화면(mk) · 커뮤니티(cm)는 탭 줄이 없다.
 function renderRank() {
   if (document.getElementById('rank').hidden) return;
   const { market, kind, group } = rankView;
   const mk = market === 'mk';
-  document.getElementById('rankMarket').innerHTML = [['kr', '국내'], ['us', '미국'], ['mk', '시장 지표']]
+  const cm = market === 'cm';
+  document.getElementById('rankMarket').innerHTML = [['kr', '국내'], ['us', '미국'], ['mk', '시장 지표'], ['cm', '커뮤니티']]
     .map(([m, label]) => `<button data-market="${m}"${m === market ? ' class="on"' : ''}>${label}</button>`).join('');
   const tabs = document.getElementById('rankTabs');
-  tabs.hidden = mk;
-  if (!mk) {
+  tabs.hidden = mk || cm;
+  if (!mk && !cm) {
     tabs.innerHTML = RANK_TABS[market]
       .map(([k, label]) => `<button data-kind="${k}"${k === kind ? ' class="on"' : ''}>${label}</button>`).join('');
   }
-  const key = mk ? 'mk' : rankKey(rankView);
+  const key = mk ? 'mk' : cm ? talkKey(group && group.code, talkPage) : rankKey(rankView);
   const hit = mk ? null : rankCache.get(key);
-  const html = mk ? marketHtml() : (group ? rankBackHtml(kind, group) : '') + rankHtml(hit && hit.d, market, kind);
+  const html = mk ? marketHtml() : cm ? talksHtml(hit && hit.d, group, talkPage) : (group ? rankBackHtml(kind, group) : '') + rankHtml(hit && hit.d, market, kind);
   const list = document.getElementById('rankList');
   rankShown = writeIfChanged(list, rankShown, key, html);
-  if (!mk && (!hit || Date.now() - hit.at >= RANK_TTL)) loadRank(market, kind, group ? group.no : undefined);
+  if (!mk && (!hit || Date.now() - hit.at >= RANK_TTL)) {
+    if (cm) loadTalks(group ? group.code : undefined, talkPage);
+    else loadRank(market, kind, group ? group.no : undefined);
+  }
   if (mk && (!marketExtras || Date.now() - marketExtras.at >= RANK_TTL)) loadMarket();
   document.getElementById('rankRefresh').disabled = mk ? marketLoading : rankLoading.has(key); // 받는 중이면 ↻ 를 끈다 — 받으면 다시 그린다
 }
@@ -435,10 +466,16 @@ function loadRank(market, kind, no) {
     () => { renderRank(); if (key === 'kr|search') renderSearchPopular(); });
 }
 
+// 커뮤니티 글 한 쪽을 받아 순위처럼 기억하고(rankCache 의 talkKey, 1분) 다시 그린다
+function loadTalks(code, page) {
+  return loadInto(rankCache, rankLoading, talkKey(code, page), () => api.talks(code, page), renderRank);
+}
+
 // 시장을 바꿔도 지금 탭이 그 시장에도 있으면 그대로(급등 → 급등), 없으면(국내 인기 검색 · 미국 시총 상위) 첫 탭.
 function setRankView(market, kind) {
-  if (market === 'mk') { // 지표 화면 — 탭이 없다
+  if (market === 'mk' || market === 'cm') { // 지표 · 커뮤니티 화면 — 탭이 없다
     rankView = { market, kind: null, group: null };
+    talkPage = 1;
     document.getElementById('rankMsg').hidden = true;
     renderRank();
     return;
@@ -473,8 +510,32 @@ function rankClick(target) {
     select(pick.dataset.sym).catch(console.error);
     return;
   }
+  const tp = target.closest('[data-tp]'); // 커뮤니티의 토론 인기 종목 — 그 종목 게시판 글로
+  const hot = tp && rankCache.get(talkKey(null, talkPage)); // 지금 보이는 쪽의 인기 종목
+  const stock = hot && hot.d && hot.d.ok && hot.d.popular && hot.d.popular[Number(tp.dataset.tp)];
+  if (stock) {
+    rankView = { ...rankView, group: stock };
+    talkPage = 1;
+    talkOpen = null;
+    renderRank();
+    return;
+  }
+  const tpage = target.closest('[data-tpage]'); // 커뮤니티 글 목록 쪽 넘기기(‹ ›) — 새 쪽은 맨 위부터(writeIfChanged)
+  if (tpage) {
+    talkPage = Math.max(1, talkPage + Number(tpage.dataset.tpage));
+    talkOpen = null;
+    renderRank();
+    return;
+  }
+  const talk = target.closest('[data-talk]'); // 커뮤니티 글 — 본문을 펼치거나 접는다
+  if (talk) {
+    talkOpen = talkOpen === talk.dataset.talk ? null : talk.dataset.talk;
+    renderRank();
+    return;
+  }
   if (target.closest('[data-back]')) {
     rankView = { ...rankView, group: null };
+    talkPage = 1; // 커뮤니티 종목 게시판에서 돌아오면 토론 게시판 1쪽
     renderRank();
     return;
   }

@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld('api', {
   openHome: (code) => ipcRenderer.invoke('corp:open', code),
   daumQuotes: (symbols) => ipcRenderer.invoke('daum:quotes', symbols),
   marketDays: () => ipcRenderer.invoke('daum:marketDays'),
+  talks: (code, page) => ipcRenderer.invoke('daum:talks', code, page),
   rank: (req) => ipcRenderer.invoke('naver:rank', req),
   marketExtras: () => ipcRenderer.invoke('market:extras'),
   flowHistory: () => ipcRenderer.invoke('market:flowHistory'),

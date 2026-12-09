@@ -3860,6 +3860,83 @@ await test('market panel: 지표 lists every index item in three groups and pick
   assert.equal(h.elements.get('rankTabs').hidden, false, '국내로 돌아오면 탭 줄이 다시 보인다');
 });
 
+// 커뮤니티 화면(2026-12-09 사용자 요청 — 앱 안에서 읽는다) — 시장 지표 옆 탭. 다음 금융 종목토론의 토론 인기 종목 · 게시판 최신 글.
+// 글을 누르면 그 아래에 본문을 펼치고(다시 누르면 접는다), 인기 종목을 누르면 그 종목 게시판 글로(← 로 돌아온다),
+// 글 목록은 머리줄 오른쪽 · 맨 아래의 ‹ › 로 20건씩 쪽을 넘긴다
+await test('rank panel: 커뮤니티 tab shows posts in the app — click expands the body, a popular stock opens its board, ‹ › page', () => {
+  const h = marketHarness(['talksHtml', 'talkKey']);
+  const loads = [];
+  h.c.loadTalks = (code, page) => { loads.push(code); assert.equal(page, h.run('talkPage'), '지금 쪽을 받는다'); };
+  const click = (sel, dataset) => h.c.rankClick({ closest: (s) => (s === sel ? { dataset } : null) });
+  const list = () => h.elements.get('rankList').innerHTML;
+  h.c.setRankView('cm');
+  assert.match(h.elements.get('rankMarket').innerHTML, /<button data-market="mk">시장 지표<\/button><button data-market="cm" class="on">커뮤니티<\/button>/);
+  assert.equal(h.elements.get('rankTabs').hidden, true, '커뮤니티는 탭 줄이 없다');
+  assert.match(list(), /토론 글을 불러오는 중/);
+  assert.deepEqual(loads, [undefined], '받은 것이 없으면 첫 화면을 받는다');
+  h.run(`rankCache.set('cm', { at: Date.now(), d: { ok: true, popular: [{ code: '005930', name: '삼성전자', pct: -2.35 }],
+    posts: [{ id: '1180206', title: '이래서 주식은 매수가 중요', body: '비싸게 사면 의미 없음', at: '2026-12-09 16:02' },
+      { id: '1180205', title: '둘째 글', body: '둘째 본문', at: '2026-12-09 16:00' }] } });`);
+  h.c.renderRank();
+  assert.match(list(), /토론 인기 종목 · 다음 금융 · 누르면 그 종목 글<\/div><div class="hit rrow" data-tp="0"[^>]*><span class="rk">1<\/span><span class="hname">삼성전자<\/span>/);
+  assert.match(list(), /<div class="hit rrow" data-talk="1180206"[^>]*><span class="rat">12\/09 16:02<\/span><span class="hname">이래서 주식은 매수가 중요<\/span><\/div><div class="hit rrow" data-talk="1180205"/,
+    '처음엔 본문이 접혀 있다');
+  assert.ok(!list().includes('talkbody'));
+  assert.equal(loads.length, 1, '1분 안이면 다시 받지 않는다');
+  // 글을 누르면 그 아래에 본문, 다른 글을 누르면 그것만, 같은 글을 다시 누르면 접는다
+  click('[data-talk]', { talk: '1180206' });
+  assert.match(list(), /data-talk="1180206"[^>]*>.*?<\/div><div class="talkbody"><b>이래서 주식은 매수가 중요<\/b>\n비싸게 사면 의미 없음<\/div><div class="hit rrow" data-talk="1180205"/);
+  click('[data-talk]', { talk: '1180205' });
+  assert.equal((list().match(/class="talkbody"/g) || []).length, 1, '한 번에 하나만 펼친다');
+  assert.match(list(), /<div class="talkbody"><b>둘째 글<\/b>\n둘째 본문<\/div>/);
+  click('[data-talk]', { talk: '1180205' });
+  assert.ok(!list().includes('talkbody'), '다시 누르면 접는다');
+  // 쪽 넘기기 — 글 목록 머리줄 오른쪽과 맨 아래에 같은 ‹ N쪽 ›, 1쪽에선 ‹ 를 못 누른다
+  const pager1 = '<span class="tpager"><button data-tpage="-1" title="앞 쪽" disabled>‹</button>1쪽<button data-tpage="1" title="다음 쪽">›</button></span>';
+  assert.ok(list().includes(`누르면 본문${pager1}</div><div class="hit rrow" data-talk="1180206"`), '머리줄 오른쪽');
+  assert.ok(list().endsWith(`둘째 글</span></div><div class="tpfoot">${pager1}</div>`), '맨 아래');
+  click('[data-talk]', { talk: '1180206' });
+  click('[data-tpage]', { tpage: '1' });
+  assert.equal(h.run('talkPage'), 2);
+  assert.equal(h.run('talkOpen'), null, '쪽을 넘기면 펼친 글을 접는다');
+  assert.match(list(), /토론 글을 불러오는 중/);
+  assert.deepEqual(loads, [undefined, undefined], '받은 것이 없으면 그 쪽을 받는다');
+  h.run(`rankCache.set('cm|p2', { at: Date.now(), d: { ok: true, popular: [{ code: '000660', name: 'SK하이닉스', pct: 1.2 }], pages: 2,
+    posts: [{ id: '1180180', title: '둘째 쪽 글', body: '본문 2', at: '2026-12-09 15:30' }] } });`);
+  h.c.renderRank();
+  assert.match(list(), /^<div class="qhint rnote">토론 인기 종목[^<]*<\/div><div class="hit rrow" data-tp="0"[^>]*><span class="rk">1<\/span><span class="hname">SK하이닉스/,
+    '쪽을 넘겨도 인기 종목은 위에 그대로');
+  h.c.rankClick({ closest: (s) => (s === '[data-tp]' ? { dataset: { tp: '0' } } : null) });
+  assert.match(list(), /← <span class="hname">SK하이닉스 토론/, '누르면 지금 쪽에 보이는 종목으로');
+  assert.equal(h.run('talkPage'), 1, '종목 게시판은 1쪽부터');
+  assert.deepEqual(loads, [undefined, undefined, '000660']);
+  click('[data-back]', {});
+  h.run('talkPage = 2;');
+  h.c.renderRank();
+  assert.match(list(), /<button data-tpage="-1" title="앞 쪽">‹<\/button>2쪽<button data-tpage="1" title="다음 쪽" disabled>›<\/button>/, '마지막 쪽에선 › 를 못 누른다');
+  click('[data-tpage]', { tpage: '-1' });
+  assert.equal(h.run('talkPage'), 1);
+  assert.match(list(), /data-tp="0"/, '1쪽으로 돌아온다');
+  // 인기 종목을 누르면 그 종목 게시판 — 맨 위 ← 줄, 받은 것이 없으면 그 종목을 받는다
+  h.c.rankClick({ closest: (s) => (s === '[data-tp]' ? { dataset: { tp: '0' } } : null) });
+  assert.match(list(), /^<div class="hit rback" data-back="1"[^>]*>← <span class="hname">삼성전자 토론<\/span>/);
+  assert.match(list(), /토론 글을 불러오는 중/);
+  assert.deepEqual(loads, [undefined, undefined, '000660', '005930']);
+  h.run(`rankCache.set('cm|005930', { at: Date.now(), d: { ok: true, posts: [{ id: '13580510', title: '덜 오르는 이유?', body: '본문', at: '2026-12-09 13:47' }] } });`);
+  h.c.renderRank();
+  assert.match(list(), /최신 글 · 다음 금융 · 거르지 않음 · 누르면 본문<span class="tpager">.*?<\/span><\/div><div class="hit rrow" data-talk="13580510"/);
+  assert.ok(!list().includes('토론 인기 종목'), '종목 게시판에는 인기 종목이 없다');
+  click('[data-tpage]', { tpage: '1' });
+  assert.deepEqual(loads, [undefined, undefined, '000660', '005930', '005930'], '종목 게시판 2쪽');
+  assert.match(list(), /← <span class="hname">삼성전자 토론/, '쪽을 넘겨도 ← 줄은 그대로');
+  click('[data-back]', {});
+  assert.equal(h.run('talkPage'), 1, '← 는 토론 게시판 1쪽으로');
+  assert.match(list(), /data-tp="0"/, '← 를 누르면 첫 화면으로');
+  h.run("rankCache.set('cm', { at: Date.now(), d: { ok: false, error: '막힘' } });");
+  h.c.renderRank();
+  assert.match(list(), /토론 글을 불러오지 못했습니다 \(막힘\)/);
+});
+
 // 위험 · 자금 묶음의 줄에 마우스를 올리면 그 지표의 뜻과 읽는 법(MARKET_DESC, 2026-11-02 사용자 요청 "VIX · HY OAS 등 설명").
 // 누를 수 있는 줄은 그 아래에 '차트 보기'. 받은 적이 없어 — 로 남은 줄도 설명은 보인다.
 await test('market panel: 위험 · 자금 rows explain what each measure is on hover', () => {

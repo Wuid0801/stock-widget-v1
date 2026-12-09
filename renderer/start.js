@@ -98,10 +98,11 @@ async function refreshNow() {
   document.getElementById('bell').onclick = () => (alertsEl.hidden ? openAlerts() : closeAlerts());
   document.getElementById('rankBtn').onclick = () => (rankEl.hidden ? openRank() : closeRank());
   document.getElementById('rankClose').onclick = closeRank;
-  // 순위 창이 위쪽 ↻ 를 덮는다 — 창 안에서 지금 보는 순위 · 시장 지표를 다시 받는다(2026-11-18 사용자 요청)
+  // 순위 창이 위쪽 ↻ 를 덮는다 — 창 안에서 지금 보는 순위 · 시장 지표 · 커뮤니티를 다시 받는다(2026-11-18 사용자 요청)
   document.getElementById('rankRefresh').onclick = () => {
     const { market, kind, group } = rankView;
     if (market === 'mk') loadMarket();
+    else if (market === 'cm') loadTalks(group ? group.code : undefined, talkPage);
     else loadRank(market, kind, group ? group.no : undefined);
     renderRank();
   };

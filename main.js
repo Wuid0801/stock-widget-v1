@@ -1366,6 +1366,34 @@ ipcMain.handle('daum:marketDays', async () => {
   })) };
 });
 
+// 커뮤니티(시장 순위 창의 '커뮤니티' 탭, 2026-12-09 사용자 요청 — 앱 안에서 글을 읽는다) — 다음 금융 종목토론.
+// 코드 없이 부르면 토론 게시판, 종목 코드를 주면 그 종목 게시판의 글 20건씩(page 쪽, 1부터 — pages 는 전체 쪽 수). 토론 게시판
+// 에는 어느 쪽이든 첫 화면의 토론 인기 종목(10)도 붙인다. 공식 API 가 아니다(같은 날 브라우저에서 쿠키 없이 받아짐 확인). 글 목록에
+// 본문이 통째로 온다(태그 없는 글자 · 줄바꿈은 빠져 있다 · &quot; 같은 표기는 풀어 준다) — 글 하나를 따로 받는 곳은 찾지 못했다.
+// 닉네임은 옮기지 않는다. 한쪽만 받아도 ok(못 받은 쪽은 null), 둘 다 못 받으면 ok:false.
+const TALK_ID_RE = /^\d{1,12}$/;
+const TALK_ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+const talkText = (v) => String(v ?? '').replace(/&(?:(amp|lt|gt|quot|apos|nbsp)|#(\d{1,7}));/g,
+  (m, n, d) => (n ? TALK_ENT[n] : Number(d) <= 0x10ffff ? String.fromCodePoint(Number(d)) : m)).trim();
+const talkPosts = (j) => (Array.isArray(j?.data?.posts) ? j.data.posts.map((x) => ({ id: String(x?.id ?? ''), title: talkText(x?.title),
+  body: talkText(x?.content), at: /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(String(x?.createdAt ?? '')) ? String(x.createdAt).slice(0, 16) : null }))
+  .filter((x) => TALK_ID_RE.test(x.id) && x.title) : null);
+ipcMain.handle('daum:talks', async (_e, code, page) => {
+  const c = code == null ? '' : String(code);
+  const p = page == null ? 1 : page;
+  if ((c && !/^[0-9A-Z]{6}$/.test(c)) || !Number.isInteger(p) || p < 1 || p > 100000) return { ok: false, error: '잘못된 요청' };
+  const [pop, list] = await Promise.allSettled([
+    c ? null : daumJson('https://finance.daum.net/content/debate/popular?type=STOCK&limit=10'),
+    daumJson(`https://finance.daum.net/content/debates/${c ? `A${c}?symbolCode=A${c}&` : '?'}page=${p}&perPage=20&notice=false&pagination=true`),
+  ]);
+  const popular = pop.status === 'fulfilled' && Array.isArray(pop.value?.data) ? pop.value.data
+    .map((x) => ({ code: String(x?.symbolCode ?? '').replace(/^A/, ''), name: String(x?.name ?? ''), pct: daumPct(x) }))
+    .filter((x) => x.name && /^[0-9A-Z]{6}$/.test(x.code)) : null;
+  const posts = list.status === 'fulfilled' ? talkPosts(list.value) : null;
+  if (!popular && !posts) return { ok: false, error: (pop.reason || list.reason)?.message || '토론 조회 실패' };
+  return { ok: true, popular, posts, pages: Number.isInteger(list.value?.totalPages) ? list.value.totalPages : null };
+});
+
 // 회사 홈페이지 주소(home/corp 의 home) — http(s) 만. 앞에 scheme 이 없으면(www.… 꼴) http:// 를 붙인다. 아니면 null
 function corpHome(corp) {
   const s = corp && !corp.missing && typeof corp.home === 'string' ? corp.home.trim() : '';

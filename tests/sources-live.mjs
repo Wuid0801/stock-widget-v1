@@ -260,6 +260,20 @@ export const CHECKS = [
     ] : [])],
   },
   {
+    // 커뮤니티(2026-12-09) — 다음 금융 종목토론 첫 화면과 종목(삼성전자) 게시판. 게시판은 하루 20건 안팎이라 일주일 안 글이 있어야 하고,
+    // 앱 안에서 읽으므로 본문이 와야 한다
+    name: '커뮤니티', source: '다음 금융 종목토론',
+    call: async (h) => ({ ...(await h['daum:talks']({})), stock: await h['daum:talks']({}, '005930') }),
+    verify: (r) => [...okOf(r), ...(r && r.ok ? [
+      ...need(Array.isArray(r.popular) && r.popular.length >= 5, '토론 인기 종목이 5개 미만'),
+      ...need(Array.isArray(r.posts) && r.posts.length >= 5, '토론 게시판 글이 5개 미만'),
+      ...need(Array.isArray(r.posts) && r.posts.some((p) => p.at && recent(p.at.slice(0, 10), 7)), '7일 안 글이 없음'),
+      ...need(Array.isArray(r.posts) && r.posts.some((p) => p.body), '본문이 없음'),
+      ...okOf(r.stock).map((m) => `종목 게시판: ${m}`),
+      ...need(r.stock && Array.isArray(r.stock.posts) && r.stock.posts.length >= 5, '종목 게시판 글이 5개 미만'),
+    ] : [])],
+  },
+  {
     name: '종목 지표 (미국 · ETF)', source: '네이버 해외 종목 정보 · ETF',
     call: async (h) => ({ us: await h['naver:detail']({}, 'AAPL'), etf: await h['naver:detail']({}, '069500.KS') }),
     verify: (r) => [
