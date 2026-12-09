@@ -384,7 +384,8 @@ function marketHtml() {
 // 토론 게시판 최신 글, 인기 종목을 누르면 그 종목 게시판의 최신 글(g — rankView.group, 맨 위 ← 줄로 돌아온다). 글을 누르면 그 아래에
 // 본문을 펼친다(talkOpen, 한 번에 하나 — 다시 누르면 접는다). 글 목록은 20건씩 쪽으로 넘긴다(talkPage — 머리줄 오른쪽과 맨 아래의
 // ‹ N쪽 ›, 2026-12-09 사용자 요청). 토론 인기 종목은 토론 게시판의 어느 쪽에서나 위에 둔다. 닉네임은 main 이 옮기지 않는다. 거르지 않는다.
-function talksHtml(d, g, page) {
+// stale 이면 d 는 옆 쪽 것 — 새 쪽을 받는 동안 글 줄만 흐리게 두고 인기 종목은 그대로(깜빡이지 않게, 2026-12-09 사용자 요청).
+function talksHtml(d, g, page, stale) {
   const back = g ? `<div class="hit rback" data-back="1" title="커뮤니티 첫 화면으로">← <span class="hname">${esc(g.name)} 토론</span>`
     + `${g.pct == null ? '' : rankPct(g.pct)}</div>` : '';
   if (!d) return `${back}<div class="qhint">토론 글을 불러오는 중…</div>`;
@@ -393,7 +394,7 @@ function talksHtml(d, g, page) {
     + `<button data-tpage="1" title="다음 쪽"${d.pages != null && page >= d.pages ? ' disabled' : ''}>›</button></span>`;
   const pop = (d.popular || []).map((s, i) => `<div class="hit rrow" data-tp="${i}" title="누르면 ${esc(s.name)} 토론 글">`
     + `<span class="rk">${i + 1}</span><span class="hname">${esc(s.name)}</span>${s.pct == null ? '' : rankPct(s.pct)}</div>`).join('');
-  const posts = (d.posts || []).map((p) => `<div class="hit rrow" data-talk="${esc(p.id)}" title="${esc(p.title)} — 누르면 본문 ${p.id === talkOpen ? '접기' : '보기'}">`
+  const posts = (d.posts || []).map((p) => `<div class="hit rrow${stale ? ' tstale' : ''}" data-talk="${esc(p.id)}" title="${esc(p.title)} — 누르면 본문 ${p.id === talkOpen ? '접기' : '보기'}">`
     + `<span class="rat">${p.at ? `${p.at.slice(5, 10).replace('-', '/')} ${p.at.slice(11)}` : ''}</span><span class="hname">${esc(p.title)}</span></div>`
     + (p.id === talkOpen ? `<div class="talkbody"><b>${esc(p.title)}</b>\n${esc(p.body || '(본문 없음)')}</div>` : '')).join('');
   const body = (pop ? `<div class="qhint rnote">토론 인기 종목 · 다음 금융 · 누르면 그 종목 글</div>${pop}` : '')
@@ -424,7 +425,11 @@ function renderRank() {
   }
   const key = mk ? 'mk' : cm ? talkKey(group && group.code, talkPage) : rankKey(rankView);
   const hit = mk ? null : rankCache.get(key);
-  const html = mk ? marketHtml() : cm ? talksHtml(hit && hit.d, group, talkPage) : (group ? rankBackHtml(kind, group) : '') + rankHtml(hit && hit.d, market, kind);
+  // 커뮤니티 새 쪽을 받는 동안은 받아 둔 옆 쪽을 흐리게 보여 준다(talksHtml 의 stale)
+  const near = cm && !hit ? [talkPage - 1, talkPage + 1].map((p) => rankCache.get(talkKey(group && group.code, p)))
+    .find((x) => x && x.d && x.d.ok) : null;
+  const html = mk ? marketHtml() : cm ? talksHtml(hit ? hit.d : near && near.d, group, talkPage, !!near)
+    : (group ? rankBackHtml(kind, group) : '') + rankHtml(hit && hit.d, market, kind);
   const list = document.getElementById('rankList');
   rankShown = writeIfChanged(list, rankShown, key, html);
   if (!mk && (!hit || Date.now() - hit.at >= RANK_TTL)) {

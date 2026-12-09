@@ -3899,8 +3899,13 @@ await test('rank panel: 커뮤니티 tab shows posts in the app — click expand
   click('[data-tpage]', { tpage: '1' });
   assert.equal(h.run('talkPage'), 2);
   assert.equal(h.run('talkOpen'), null, '쪽을 넘기면 펼친 글을 접는다');
-  assert.match(list(), /토론 글을 불러오는 중/);
   assert.deepEqual(loads, [undefined, undefined], '받은 것이 없으면 그 쪽을 받는다');
+  // 받는 동안은 앞 쪽을 흐리게 그대로(깜빡이지 않게) — 인기 종목은 그대로, 글 줄만 tstale, 쪽 번호는 새 쪽
+  assert.ok(!list().includes('불러오는 중'), '불러오는 중 글자로 바꾸지 않는다');
+  assert.match(list(), /data-tp="0"[^>]*><span class="rk">1<\/span><span class="hname">삼성전자/);
+  assert.match(list(), /<div class="hit rrow" data-tp="0"/, '인기 종목은 흐리게 하지 않는다');
+  assert.equal((list().match(/<div class="hit rrow tstale" data-talk="/g) || []).length, 2, '글 줄만 흐리게');
+  assert.match(list(), /<button data-tpage="-1" title="앞 쪽">‹<\/button>2쪽/);
   h.run(`rankCache.set('cm|p2', { at: Date.now(), d: { ok: true, popular: [{ code: '000660', name: 'SK하이닉스', pct: 1.2 }], pages: 2,
     posts: [{ id: '1180180', title: '둘째 쪽 글', body: '본문 2', at: '2026-12-09 15:30' }] } });`);
   h.c.renderRank();
@@ -3929,6 +3934,7 @@ await test('rank panel: 커뮤니티 tab shows posts in the app — click expand
   click('[data-tpage]', { tpage: '1' });
   assert.deepEqual(loads, [undefined, undefined, '000660', '005930', '005930'], '종목 게시판 2쪽');
   assert.match(list(), /← <span class="hname">삼성전자 토론/, '쪽을 넘겨도 ← 줄은 그대로');
+  assert.match(list(), /<div class="hit rrow tstale" data-talk="13580510"/, '종목 게시판도 받는 동안 앞 쪽을 흐리게');
   click('[data-back]', {});
   assert.equal(h.run('talkPage'), 1, '← 는 토론 게시판 1쪽으로');
   assert.match(list(), /data-tp="0"/, '← 를 누르면 첫 화면으로');
