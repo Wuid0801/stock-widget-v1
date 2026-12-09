@@ -454,8 +454,9 @@
   .rrow .rpct { flex: 0 0 50px; text-align: right; font-size: 11px; }
   .rrow .rval { flex: 0 0 42px; text-align: right; font-size: 10px; color: var(--mute); }
   .rrow .rat { flex: 0 0 auto; font-size: 10px; color: var(--mute); } /* 커뮤니티 글의 시각(MM/DD HH:MM) */
-  .talkbody { padding: 4px 11px 8px; font-size: 11px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere;
-    color: var(--text); border-bottom: 1px solid var(--line-2); } /* 커뮤니티 글 본문(펼침) */
+  /* 커뮤니티 글 본문(펼침) — 본문만, 글 줄과 구분되는 배경 상자(2026-12-09 사용자 요청 "배경색 줘서 잘 보이게") */
+  .talkbody { margin: 2px 8px 8px; padding: 8px 10px; border: 1px solid var(--field-border); border-radius: 6px;
+    background: var(--chip); color: var(--text); font-size: 12px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
   /* 커뮤니티 글 목록 쪽 넘기기 — 머리줄 오른쪽과 맨 아래 오른쪽의 ‹ N쪽 › */
   .tphead { display: flex; align-items: center; gap: 6px; }
   .tpager { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; font-size: 10px; color: var(--mute); white-space: nowrap; }

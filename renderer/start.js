@@ -260,6 +260,11 @@ async function refreshNow() {
       if (item) openFlow({ kind: 'stock', symbol: item.symbol, name: item.name });
       return;
     }
+    if (e.target.closest('[data-talks]')) { // 커뮤니티 — 순위 창 커뮤니티 탭의 이 종목 게시판
+      const item = selectedItem();
+      if (item) openTalks(item.symbol.split('.')[0], item.name);
+      return;
+    }
     const hp = e.target.closest('[data-home]'); // 회사 개요의 홈페이지(브라우저)
     if (hp) { api.openHome(hp.dataset.home); return; }
     const n = e.target.closest('[data-news]'); // 최근 뉴스 — 기사 원문(브라우저)

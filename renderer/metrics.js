@@ -259,6 +259,12 @@ function metricsHtml(item, d, q) {
     parts.push(sec('최근 뉴스 <span>(다음 뉴스)</span>', `<ul class="mxfil">${rows}</ul>`));
   }
 
+  // 커뮤니티(국내, 2026-12-09 사용자 요청) — 누르면 순위 창 커뮤니티 탭에 이 종목 토론 게시판(openTalks, 앱 안에서 읽는다)
+  if (kr) {
+    parts.push(sec('커뮤니티 <span>(다음 종목토론)</span>',
+      `<button type="button" class="mxbtn" data-talks aria-label="${esc(item.name)} 토론 글 보기">토론 글 보기</button>`));
+  }
+
   // 가치 지표 · 컨센서스 — 컨센서스는 증권사 추정치라 기준일과 함께 참고용으로 적는다
   const val = [];
   if (d.valuation && d.valuation.length) val.push(`<p>${list(d.valuation.map((v) => `${esc(v.label)} ${esc(v.value)}`))}</p>`);

@@ -396,7 +396,7 @@ function talksHtml(d, g, page, stale) {
     + `<span class="rk">${i + 1}</span><span class="hname">${esc(s.name)}</span>${s.pct == null ? '' : rankPct(s.pct)}</div>`).join('');
   const posts = (d.posts || []).map((p) => `<div class="hit rrow${stale ? ' tstale' : ''}" data-talk="${esc(p.id)}" title="${esc(p.title)} — 누르면 본문 ${p.id === talkOpen ? '접기' : '보기'}">`
     + `<span class="rat">${p.at ? `${p.at.slice(5, 10).replace('-', '/')} ${p.at.slice(11)}` : ''}</span><span class="hname">${esc(p.title)}</span></div>`
-    + (p.id === talkOpen ? `<div class="talkbody"><b>${esc(p.title)}</b>\n${esc(p.body || '(본문 없음)')}</div>` : '')).join('');
+    + (p.id === talkOpen ? `<div class="talkbody">${esc(p.body || '(본문 없음)')}</div>` : '')).join('');
   const body = (pop ? `<div class="qhint rnote">토론 인기 종목 · 다음 금융 · 누르면 그 종목 글</div>${pop}` : '')
     + (posts ? `<div class="qhint rnote tphead">${g ? '최신 글' : '토론 게시판 최신 글'} · 다음 금융 · 거르지 않음 · 누르면 본문${pager}</div>`
       + `${posts}<div class="tpfoot">${pager}</div>` : '');
@@ -497,6 +497,14 @@ function openRank() {
   openPanel(rankEl);
   document.getElementById('rankMsg').hidden = true;
   renderRank();
+}
+
+// 지표 화면의 커뮤니티 버튼(2026-12-09 사용자 요청) — 순위 창을 커뮤니티 탭의 그 종목 게시판 1쪽으로 연다(← 는 커뮤니티 첫 화면)
+function openTalks(code, name) {
+  rankView = { market: 'cm', kind: null, group: { code, name, pct: null } };
+  talkPage = 1;
+  talkOpen = null;
+  openRank();
 }
 
 const closeRank = () => closePanel(rankEl);

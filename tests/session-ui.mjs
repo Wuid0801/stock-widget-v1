@@ -1635,6 +1635,8 @@ await test('metrics: panel for a Korean stock — volume multiple, returns, inve
   assert.ok(html.includes('&lt;b&gt;가짜&lt;/b&gt;') && !html.includes('<b>가짜</b>'), '이름은 이스케이프한다');
   assert.ok(html.includes('<span class="mxi">&lt;b&gt;가짜&lt;/b&gt; <b'), '코드가 없으면 글자만');
   assert.ok(html.includes('<p class="mxmute" id="peerMsg"></p>'), '넣는 중 · 못 넣은 이유를 적을 자리');
+  assert.match(html, /<h5>커뮤니티 <span>\(다음 종목토론\)<\/span><\/h5><button type="button" class="mxbtn" data-talks aria-label="삼성전자 토론 글 보기">토론 글 보기<\/button>/,
+    '국내 종목은 커뮤니티 버튼(순위 창 커뮤니티 탭의 그 종목 게시판)');
 });
 
 // 동종 업종 종목을 누르면 순위 패널처럼 — 관심종목에 있으면 그 종목으로, 없으면 넣고 연다(되돌리기 줄). 응답에는 네이버 코드만 있어
@@ -1693,6 +1695,7 @@ await test('metrics: US stock shows no investor table, consensus range in dollar
   assert.match(us, /목표가 평균 <b>\$324\.89<\/b> \(현재가 대비 -1\.55%\) · 의견 3\.70 \/ 5 · 최저 \$215\.00 ~ 최고 \$405\.00/);
   assert.match(us, /<td>영업이익\(EBIT\)<\/td><td>35\.7B<\/td>/, 'USD 백만 → B');
   assert.doesNotMatch(us, /실적 발표/, '일정이 없으면 그 줄이 없다');
+  assert.doesNotMatch(us, /data-talks|커뮤니티/, '미국 종목은 다음 종목토론이 없어 커뮤니티 버튼이 없다');
 
   c.ETF = { ...KR_DETAIL, kind: 'etf', valuation: [], consensus: null, ir: null, quarters: null, peers: [],
     etf: { nav: 87038.98, deviation: -0.02, issuer: '삼성자산운용(ETF)', baseIndex: '코스피 200', dividendYield: 0.98 } };
@@ -3864,7 +3867,7 @@ await test('market panel: 지표 lists every index item in three groups and pick
 // 글을 누르면 그 아래에 본문을 펼치고(다시 누르면 접는다), 인기 종목을 누르면 그 종목 게시판 글로(← 로 돌아온다),
 // 글 목록은 머리줄 오른쪽 · 맨 아래의 ‹ › 로 20건씩 쪽을 넘긴다
 await test('rank panel: 커뮤니티 tab shows posts in the app — click expands the body, a popular stock opens its board, ‹ › page', () => {
-  const h = marketHarness(['talksHtml', 'talkKey']);
+  const h = marketHarness(['talksHtml', 'talkKey', 'openTalks']);
   const loads = [];
   h.c.loadTalks = (code, page) => { loads.push(code); assert.equal(page, h.run('talkPage'), '지금 쪽을 받는다'); };
   const click = (sel, dataset) => h.c.rankClick({ closest: (s) => (s === sel ? { dataset } : null) });
@@ -3885,10 +3888,11 @@ await test('rank panel: 커뮤니티 tab shows posts in the app — click expand
   assert.equal(loads.length, 1, '1분 안이면 다시 받지 않는다');
   // 글을 누르면 그 아래에 본문, 다른 글을 누르면 그것만, 같은 글을 다시 누르면 접는다
   click('[data-talk]', { talk: '1180206' });
-  assert.match(list(), /data-talk="1180206"[^>]*>.*?<\/div><div class="talkbody"><b>이래서 주식은 매수가 중요<\/b>\n비싸게 사면 의미 없음<\/div><div class="hit rrow" data-talk="1180205"/);
+  assert.match(list(), /data-talk="1180206"[^>]*>.*?<\/div><div class="talkbody">비싸게 사면 의미 없음<\/div><div class="hit rrow" data-talk="1180205"/,
+    '본문만(제목은 바로 위 줄에 있다)');
   click('[data-talk]', { talk: '1180205' });
   assert.equal((list().match(/class="talkbody"/g) || []).length, 1, '한 번에 하나만 펼친다');
-  assert.match(list(), /<div class="talkbody"><b>둘째 글<\/b>\n둘째 본문<\/div>/);
+  assert.match(list(), /<div class="talkbody">둘째 본문<\/div>/);
   click('[data-talk]', { talk: '1180205' });
   assert.ok(!list().includes('talkbody'), '다시 누르면 접는다');
   // 쪽 넘기기 — 글 목록 머리줄 오른쪽과 맨 아래에 같은 ‹ N쪽 ›, 1쪽에선 ‹ 를 못 누른다
@@ -3938,6 +3942,18 @@ await test('rank panel: 커뮤니티 tab shows posts in the app — click expand
   click('[data-back]', {});
   assert.equal(h.run('talkPage'), 1, '← 는 토론 게시판 1쪽으로');
   assert.match(list(), /data-tp="0"/, '← 를 누르면 첫 화면으로');
+  // 지표 화면의 커뮤니티 버튼(openTalks) — 순위 창을 그 종목 게시판 1쪽으로 연다, 펼친 글은 접는다
+  let opened = 0;
+  h.c.openRank = () => { opened++; h.c.renderRank(); };
+  h.run("rankView = { market: 'kr', kind: 'up', group: null }; talkPage = 3; talkOpen = '1180206';");
+  h.c.openTalks('005930', '삼성전자');
+  assert.equal(opened, 1);
+  assert.equal(h.run('JSON.stringify([rankView, talkPage, talkOpen])'),
+    JSON.stringify([{ market: 'cm', kind: null, group: { code: '005930', name: '삼성전자', pct: null } }, 1, null]));
+  assert.match(list(), /^<div class="hit rback" data-back="1"[^>]*>← <span class="hname">삼성전자 토론<\/span><\/div>.*data-talk="13580510"/);
+  assert.match(source, /if \(e\.target\.closest\('\[data-talks\]'\)\) \{[^}]*if \(item\) openTalks\(item\.symbol\.split\('\.'\)\[0\], item\.name\);/,
+    '지표 화면 버튼은 고른 종목의 코드 · 이름으로 연다');
+  click('[data-back]', {});
   h.run("rankCache.set('cm', { at: Date.now(), d: { ok: false, error: '막힘' } });");
   h.c.renderRank();
   assert.match(list(), /토론 글을 불러오지 못했습니다 \(막힘\)/);
