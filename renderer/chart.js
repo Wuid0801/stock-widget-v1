@@ -581,9 +581,11 @@ function drawChart(arg) {
     ? zoomRange(times, zoom.start, zoom.end, ZOOM_UNIT[TF[state.timeframe].interval]) : null;
   if (!zr) zoom = null;
   const bars = zr ? zr.to - zr.from + 1 : closes.length; // 화면에 보이는 봉 수
-  // 봉 간격(px) = 그림 칸 폭(캔버스 - 오른쪽 가격 축 약 40px) / 보이는 봉 수. 폭을 모르면(숨은 창) 340px 창 기준 280px
-  const cv = document.getElementById('chart');
-  const step = bars > 0 ? (cv && cv.clientWidth > 0 ? cv.clientWidth - 40 : 280) / bars : 0;
+  // 봉 간격(px) = 그림 칸 폭(차트 상자 - 오른쪽 가격 축 약 40px) / 보이는 봉 수. 폭을 모르면(숨은 창) 340px 창 기준 280px.
+  // 캔버스가 아니라 상자로 잰다 — Chart.js 가 차트를 지우면(destroy) 캔버스가 기본 300px 로 돌아가, 다른 종목 · 기간의 첫 그림이
+  // 좁은 창으로 재여 캔들 · 전환 아이콘이 빠졌다(2026-12-09 사용자 화면)
+  const boxW = document.getElementById('chartBox').clientWidth;
+  const step = bars > 0 ? (boxW > 0 ? boxW - 40 : 280) / bars : 0;
   const candleOk = TF[state.timeframe].interval !== '1mo'; // 전체(월봉 · 분기봉)는 늘 라인
   // 하루 값 하나뿐인 지표(공포 · 탐욕 · HY OAS — 시 · 고 · 저 · 종가가 같다)는 캔들이면 납작한 가로줄만 남아 선으로 그린다
   const candles = candleMode(step, candleOk, state.chartMode) && opens.length > 0 && highs.some((h, i) => h !== lows[i]);

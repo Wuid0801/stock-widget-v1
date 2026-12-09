@@ -3008,10 +3008,13 @@ await test('candle basis: drawChart draws candles, the price axis and the toolti
   const bars = JSON.stringify({ closes: Array.from({ length: N }, (_, i) => 100 + (i % 5)), times: T,
     up: true, volumes: new Array(N).fill(1), opens: Array.from({ length: N }, (_, i) => 100 + ((i + 1) % 5)),
     highs: new Array(N).fill(106), lows: new Array(N).fill(99) });
-  const canvas = c.document.getElementById('chart');
+  // 폭은 차트 상자(#chartBox)로 잰다 — 캔버스는 Chart.js 가 지우면(destroy) 기본 300px 로 돌아가, 다른 종목 · 기간으로 넘어간
+  // 첫 그림이 좁은 창으로 재여 캔들 · 전환 아이콘이 빠졌다(2026-12-09 사용자 화면 1W 전체 — 다른 버튼을 누르면 나타났다)
+  c.document.getElementById('chart').clientWidth = 300;
+  const canvas = c.document.getElementById('chartBox');
   canvas.clientWidth = 600;
   run(`state.timeframe = '1D'; state.chartMode = 'candle'; drawChart(${bars});`);
-  assert.notEqual(JSON.stringify(configs.at(-1).options.plugins.candle), '{}', '넓은 창의 1D 는 캔들');
+  assert.notEqual(JSON.stringify(configs.at(-1).options.plugins.candle), '{}', '넓은 창의 1D 는 캔들 — 지운 캔버스의 300px 가 아니라 상자 폭');
   canvas.clientWidth = 200; // 간격 약 2px — 1D 전체(시간외 포함 144~192봉)와 같은 촘촘함
   run(`drawChart(${bars});`);
   assert.equal(JSON.stringify(configs.at(-1).options.plugins.candle), '{}', '좁은 창의 1D 는 봉이 촘촘해 라인(2026-12-08 사용자)');
