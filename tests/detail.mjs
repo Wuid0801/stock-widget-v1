@@ -614,6 +614,78 @@ const past = (date) => ({ kind: 'irPast', title: '잠정실적 공시', date });
   tk = await handlers['daum:talks']({}, '005930');
   check('커뮤니티 — 종목 게시판을 못 받으면 ok:false', tk.ok === false && typeof tk.error === 'string', JSON.stringify(tk));
   blocked = [];
+
+  // 네이버 종목토론(2026-12-09 — 커뮤니티 종목 게시판의 기본). 모양은 같은 날 사용자 PC 의 curl 응답에서 쓰는 필드만
+  // (본문 contentSwReplaced 는 줄바꿈이 <br>, 다음 쪽은 lastOffset 을 offset 으로)
+  const nv = (id, extra = {}) => ({ id: String(id), discussionType: 'domesticStock', itemCode: '005930', writer: { nickname: '닉네임' },
+    writtenAt: '2026-12-09T17:20:00', title: `글 ${id}`, contentSwReplaced: '본문', ...extra });
+  DAUM['stock.naver.com/api/community/discussion/posts/by-item?itemCode=005930&'] = (url) => (url.includes('&offset=-433611671')
+    ? { offset: '-433611671', pageSize: 20, posts: [nv(433611643)], lastOffset: '-433611643' }
+    : { offset: '-9223372036854775807', pageSize: 20, lastOffset: '-433611671', posts: [
+      nv(433612071, { title: '빨랑 &quot;지금&quot; ', writtenAt: '2026-12-09T17:25:40',
+        contentSwReplaced: '본전온나 <b>처분</b>하고<br>하수는 &lt;절대&gt; 못 이겨<BR/>끝' }),
+      nv('https://evil'), nv(433612000, { title: '  ' }), ...Array.from({ length: 17 }, (_, i) => nv(433611700 + i))] });
+  calls.length = 0;
+  let nt = await handlers['naver:talks']({}, '005930');
+  check('네이버 토론 — 번호 · 제목 · 본문(<br> 은 줄바꿈, 다른 태그는 빼고 표기는 푼다) · 시각, 닉네임은 없다, 번호 아닌 것 · 빈 제목은 뺀다',
+    nt.ok && same(nt.posts[0], { id: '433612071', title: '빨랑 "지금"', body: '본전온나 처분하고\n하수는 <절대> 못 이겨\n끝', at: '2026-12-09 17:25' })
+    && nt.posts.length === 18 && !JSON.stringify(nt).includes('닉네임'), JSON.stringify(nt.posts[0]));
+  check('네이버 토론 — 한 쪽(20건)이 다 차면 다음 쪽을 이을 값, Referer · 시간 제한', nt.next === '-433611671' && calls.length === 1
+    && calls[0].signal && calls[0].referer === 'https://m.stock.naver.com/'
+    && calls[0].url.includes('itemCode=005930&discussionType=domesticStock&pageSize=20&') && !calls[0].url.includes('offset='),
+    calls.map((c) => c.url).join(' '));
+  nt = await handlers['naver:talks']({}, '005930', '-433611671');
+  check('네이버 토론 — 이을 값을 offset 으로 넘겨 다음 쪽, 다 차지 않으면 끝(next null)', nt.ok && same(nt.posts.map((x) => x.id), ['433611643'])
+    && nt.next === null && calls[1].url.endsWith('&offset=-433611671'), JSON.stringify(nt));
+  calls.length = 0;
+  const badNv = [await handlers['naver:talks']({}, '../x'), await handlers['naver:talks']({}, '00593'), await handlers['naver:talks']({}, '005930', 'abc'),
+    await handlers['naver:talks']({}, '005930', '1&itemCode=000660')];
+  check('네이버 토론 — 코드 · 이을 값이 이상하면 묻지 않고 잘못된 요청', badNv.every((x) => x.ok === false && x.error === '잘못된 요청') && calls.length === 0,
+    JSON.stringify(badNv));
+  DAUM['stock.naver.com/api/community/discussion/posts/by-item?itemCode=000660&'] = { error: 'x' };
+  nt = await handlers['naver:talks']({}, '000660');
+  check('네이버 토론 — 모양이 다르면 ok:false', nt.ok === false && nt.error === '모양이 다른 응답', JSON.stringify(nt));
+  blocked = ['stock.naver.com/api/community'];
+  nt = await handlers['naver:talks']({}, '005930');
+  check('네이버 토론 — 못 받으면 ok:false', nt.ok === false && typeof nt.error === 'string', JSON.stringify(nt));
+  blocked = [];
+
+  // 네이버 첫 화면(코드 없음) — 인기 글(posts/hot, 앞 10건)과 전체 게시판 최신 글(posts, 이어 받기). 인기 글에는 지수 · 해외 종목
+  // 글도 섞여 온다(같은 날 사용자 PC 응답 — discussionType domesticIndex · foreignStock)
+  const hotList = [nv(433570260, { itemCode: '000660', itemName: 'SK하이닉스' }),
+    nv(433584569, { discussionType: 'domesticIndex', itemCode: 'KOSPI', itemName: '코스피' }),
+    nv(433598824, { discussionType: 'foreignStock', itemCode: 'NVDA.O', itemName: '엔비디아' }),
+    ...Array.from({ length: 9 }, (_, i) => nv(433560000 + i, { itemName: '삼성전자' }))];
+  DAUM['stock.naver.com/api/community/discussion/posts/hot?'] = { posts: hotList };
+  DAUM['stock.naver.com/api/community/discussion/posts?discussionType=domesticStock&'] = (url) => (url.includes('&offset=-433612901')
+    ? { offset: '-433612901', pageSize: 20, posts: [nv(433612880, { itemCode: '006660', itemName: '삼성공조' })], lastOffset: '-433612880' }
+    : { offset: '-9223372036854775807', pageSize: 20, lastOffset: '-433612901',
+      posts: Array.from({ length: 20 }, (_, i) => nv(433612921 - i, { itemCode: '006660', itemName: '삼성공조' })) });
+  calls.length = 0;
+  nt = await handlers['naver:talks']({});
+  check('네이버 첫 화면 — 인기 글은 앞 10건, 글마다 종목 이름 · 국내 종목만 코드(지수 · 해외는 null)',
+    nt.ok && nt.hot.length === 10 && same(nt.hot.slice(0, 3).map((x) => [x.id, x.name, x.code]),
+      [['433570260', 'SK하이닉스', '000660'], ['433584569', '코스피', null], ['433598824', '엔비디아', null]])
+    && nt.hot[0].body === '본문' && nt.hot[0].at === '2026-12-09 17:20', JSON.stringify(nt.hot && nt.hot.slice(0, 3)));
+  check('네이버 첫 화면 — 전체 게시판 최신 글 20건(종목 이름 · 코드), 다음 쪽을 이을 값, 두 주소를 한 번씩',
+    nt.posts.length === 20 && same([nt.posts[0].id, nt.posts[0].name, nt.posts[0].code], ['433612921', '삼성공조', '006660'])
+    && nt.next === '-433612901' && calls.length === 2
+    && calls.some((c) => c.url.endsWith('/discussion/posts/hot?discussionType=domesticStock&pageSize=20'))
+    && calls.some((c) => c.url.endsWith('/discussion/posts?discussionType=domesticStock&pageSize=20')),
+    calls.map((c) => c.url).join(' '));
+  calls.length = 0;
+  nt = await handlers['naver:talks']({}, null, '-433612901');
+  check('네이버 첫 화면 — 다음 쪽도 인기 글을 같이(위에 그대로), 최신 글은 이을 값으로',
+    nt.ok && nt.hot.length === 10 && same(nt.posts.map((x) => x.id), ['433612880']) && nt.next === null && calls.length === 2
+    && calls.some((c) => c.url.endsWith('/discussion/posts?discussionType=domesticStock&pageSize=20&offset=-433612901')),
+    calls.map((c) => c.url).join(' '));
+  blocked = ['/discussion/posts/hot'];
+  nt = await handlers['naver:talks']({});
+  check('네이버 첫 화면 — 인기 글을 못 받아도 최신 글은 보인다', nt.ok && nt.hot === null && nt.posts.length === 20, JSON.stringify(nt).slice(0, 200));
+  blocked = ['stock.naver.com/api/community'];
+  nt = await handlers['naver:talks']({});
+  check('네이버 첫 화면 — 둘 다 못 받으면 ok:false', nt.ok === false && typeof nt.error === 'string', JSON.stringify(nt));
+  blocked = [];
 }
 
 console.log(fails ? `\nFAIL: ${fails}건` : '\nPASS: 실패 0건');

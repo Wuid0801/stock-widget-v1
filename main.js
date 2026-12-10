@@ -1394,6 +1394,38 @@ ipcMain.handle('daum:talks', async (_e, code, page) => {
   return { ok: true, popular, posts, pages: Number.isInteger(list.value?.totalPages) ? list.value.totalPages : null };
 });
 
+// 네이버 종목토론(커뮤니티의 '네이버' — 기본, 2026-12-09 사용자 선택) — 글 20건씩. 종목 코드가 있으면 그 종목 게시판(by-item),
+// 없으면 첫 화면: 인기 글(posts/hot, 앞 10건 — 다음의 토론 인기 종목 10 자리)과 전체 게시판 최신 글(posts). 인기 글은 어느 쪽에서나
+// 같이 받는다(다음 첫 화면처럼 위에 그대로). 공식 API 가 아니다(같은 날 사용자 PC 에서 로그인 없이 200 · 다음 쪽까지 확인 — 이 작업
+// 환경에서는 네이버를 직접 열어 보지 못했다). 쪽 번호가 아니라 앞 쪽 응답의 lastOffset 을 offset 으로 넘겨 이어 받는다(next — 한 쪽이
+// 다 차지 않으면 끝). 본문 contentSwReplaced 는 줄바꿈이 <br> 이라 줄바꿈으로 바꾸고 다른 태그는 뺀다. 첫 화면 글에는 종목
+// 이름(name)과, 국내 종목이면 그 게시판으로 갈 코드(code — 지수 · 해외 종목 글은 null)를 붙인다. 닉네임 · 사진은 옮기지 않는다.
+const NAVER_TALK_N = 20;
+const NAVER_HOT_N = 10;
+const TALK_OFFSET_RE = /^-?\d{1,19}$/;
+const naverTalkPosts = (arr, item) => arr.map((x) => ({ id: String(x?.id ?? ''), title: talkText(x?.title),
+  body: talkText(String(x?.contentSwReplaced ?? '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]*>/g, '')),
+  at: /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(String(x?.writtenAt ?? '')) ? String(x.writtenAt).slice(0, 16).replace('T', ' ') : null,
+  ...(item ? { name: talkText(x?.itemName),
+    code: x?.discussionType === 'domesticStock' && /^[0-9A-Z]{6}$/.test(String(x?.itemCode ?? '')) ? String(x.itemCode) : null } : {}) }))
+  .filter((x) => TALK_ID_RE.test(x.id) && x.title);
+ipcMain.handle('naver:talks', async (_e, code, offset) => {
+  const c = String(code ?? '');
+  const o = offset == null ? '' : String(offset);
+  if ((c && !/^[0-9A-Z]{6}$/.test(c)) || (o && !TALK_OFFSET_RE.test(o))) return { ok: false, error: '잘못된 요청' };
+  const base = 'https://stock.naver.com/api/community/discussion/posts';
+  const [hot, list] = await Promise.allSettled([
+    c ? null : naverJson(`${base}/hot?discussionType=domesticStock&pageSize=${NAVER_TALK_N}`),
+    naverJson(`${base}${c ? `/by-item?itemCode=${c}&` : '?'}discussionType=domesticStock&pageSize=${NAVER_TALK_N}`
+      + `${c ? '&isHolderOnly=false&excludesItemNews=true&isItemNewsOnly=false' : ''}${o ? `&offset=${o}` : ''}`),
+  ]);
+  const hotPosts = hot.status === 'fulfilled' && Array.isArray(hot.value?.posts) ? naverTalkPosts(hot.value.posts, true).slice(0, NAVER_HOT_N) : null;
+  const j = list.status === 'fulfilled' && Array.isArray(list.value?.posts) ? list.value : null;
+  if (!hotPosts && !j) return { ok: false, error: (hot.reason || list.reason)?.message || '모양이 다른 응답' };
+  const next = j && j.posts.length >= NAVER_TALK_N && TALK_OFFSET_RE.test(String(j.lastOffset ?? '')) ? String(j.lastOffset) : null;
+  return { ok: true, hot: hotPosts, posts: j ? naverTalkPosts(j.posts, !c) : null, next };
+});
+
 // 회사 홈페이지 주소(home/corp 의 home) — http(s) 만. 앞에 scheme 이 없으면(www.… 꼴) http:// 를 붙인다. 아니면 null
 function corpHome(corp) {
   const s = corp && !corp.missing && typeof corp.home === 'string' ? corp.home.trim() : '';

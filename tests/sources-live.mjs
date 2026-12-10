@@ -274,6 +274,28 @@ export const CHECKS = [
     ] : [])],
   },
   {
+    // 커뮤니티의 네이버(2026-12-09 — 기본) — 삼성전자 종목토론 1쪽과 이어 받은 2쪽, 첫 화면(인기 글 · 전체 게시판 최신 글).
+    // 하루 수백 건이라 일주일 안 글이 있어야 한다
+    name: '커뮤니티 (네이버)', source: '네이버 증권 종목토론',
+    call: async (h) => {
+      const r = await h['naver:talks']({}, '005930');
+      return { ...r, second: r && r.next ? await h['naver:talks']({}, '005930', r.next) : null, front: await h['naver:talks']({}) };
+    },
+    verify: (r) => [...okOf(r), ...(r && r.ok ? [
+      ...need(Array.isArray(r.posts) && r.posts.length >= 10, '글이 10개 미만'),
+      ...need(Array.isArray(r.posts) && r.posts.some((p) => p.at && recent(p.at.slice(0, 10), 7)), '7일 안 글이 없음'),
+      ...need(Array.isArray(r.posts) && r.posts.some((p) => p.body), '본문이 없음'),
+      ...need(!!r.next, '다음 쪽을 이을 값(lastOffset)이 없음'),
+      ...okOf(r.second).map((m) => `2쪽: ${m}`),
+      ...need(r.second && Array.isArray(r.second.posts) && r.second.posts.length && r.posts.length
+        && Number(r.second.posts[0].id) < Number(r.posts[r.posts.length - 1].id), '2쪽이 1쪽보다 오래된 글로 이어지지 않음'),
+      ...okOf(r.front).map((m) => `첫 화면: ${m}`),
+      ...need(r.front && Array.isArray(r.front.hot) && r.front.hot.length >= 5 && r.front.hot.every((p) => p.name), '인기 글이 5개 미만이거나 종목 이름이 없음'),
+      ...need(r.front && Array.isArray(r.front.posts) && r.front.posts.length >= 10 && r.front.posts.some((p) => p.code), '전체 최신 글이 10개 미만이거나 종목 코드가 없음'),
+      ...need(r.front && !!r.front.next, '전체 최신 글의 다음 쪽을 이을 값이 없음'),
+    ] : [])],
+  },
+  {
     name: '종목 지표 (미국 · ETF)', source: '네이버 해외 종목 정보 · ETF',
     call: async (h) => ({ us: await h['naver:detail']({}, 'AAPL'), etf: await h['naver:detail']({}, '069500.KS') }),
     verify: (r) => [

@@ -3868,6 +3868,7 @@ await test('market panel: 지표 lists every index item in three groups and pick
 // 글 목록은 머리줄 오른쪽 · 맨 아래의 ‹ › 로 20건씩 쪽을 넘긴다
 await test('rank panel: 커뮤니티 tab shows posts in the app — click expands the body, a popular stock opens its board, ‹ › page', () => {
   const h = marketHarness(['talksHtml', 'talkKey', 'openTalks']);
+  h.run("talkSrc = 'daum';"); // 종목 게시판의 기본은 네이버 — 이 시험은 다음 종목 게시판(네이버는 아래 시험)
   const loads = [];
   h.c.loadTalks = (code, page) => { loads.push(code); assert.equal(page, h.run('talkPage'), '지금 쪽을 받는다'); };
   const click = (sel, dataset) => h.c.rankClick({ closest: (s) => (s === sel ? { dataset } : null) });
@@ -3913,8 +3914,8 @@ await test('rank panel: 커뮤니티 tab shows posts in the app — click expand
   h.run(`rankCache.set('cm|p2', { at: Date.now(), d: { ok: true, popular: [{ code: '000660', name: 'SK하이닉스', pct: 1.2 }], pages: 2,
     posts: [{ id: '1180180', title: '둘째 쪽 글', body: '본문 2', at: '2026-12-09 15:30' }] } });`);
   h.c.renderRank();
-  assert.match(list(), /^<div class="qhint rnote">토론 인기 종목[^<]*<\/div><div class="hit rrow" data-tp="0"[^>]*><span class="rk">1<\/span><span class="hname">SK하이닉스/,
-    '쪽을 넘겨도 인기 종목은 위에 그대로');
+  assert.match(list(), /^<div class="rtabs">.*?<\/div><div class="qhint rnote">토론 인기 종목[^<]*<\/div><div class="hit rrow" data-tp="0"[^>]*><span class="rk">1<\/span><span class="hname">SK하이닉스/,
+    '쪽을 넘겨도 인기 종목은 위에 그대로(맨 위는 출처 전환)');
   h.c.rankClick({ closest: (s) => (s === '[data-tp]' ? { dataset: { tp: '0' } } : null) });
   assert.match(list(), /← <span class="hname">SK하이닉스 토론/, '누르면 지금 쪽에 보이는 종목으로');
   assert.equal(h.run('talkPage'), 1, '종목 게시판은 1쪽부터');
@@ -3957,6 +3958,91 @@ await test('rank panel: 커뮤니티 tab shows posts in the app — click expand
   h.run("rankCache.set('cm', { at: Date.now(), d: { ok: false, error: '막힘' } });");
   h.c.renderRank();
   assert.match(list(), /토론 글을 불러오지 못했습니다 \(막힘\)/);
+});
+
+// 네이버 종목토론(2026-12-09 사용자 선택 — 커뮤니티의 기본) — 맨 위(종목 게시판은 ← 줄 아래) '네이버 | 다음' 으로 바꾸고, 네이버는
+// 쪽 번호 대신 앞 쪽 응답의 next 로 이어 받는다(이을 값이 없으면 › 를 끈다). 네이버 첫 화면은 인기 글 · 전체 게시판 최신 글
+await test('rank panel: 커뮤니티 defaults to 네이버 with a 네이버 | 다음 switch and pages by the previous page cursor', async () => {
+  const h = marketHarness(['talksHtml', 'talkKey', 'openTalks', 'loadTalks']);
+  const asked = [];
+  h.c.api.naverTalks = async (code, after) => {
+    asked.push(['naver', code, after]);
+    if (!code) {
+      return { ok: true, next: after ? null : '-433612901',
+        hot: [{ id: '433570260', title: '오늘.내일은 안오른다.', body: '본문', at: '2026-12-09 08:26', name: 'SK하이닉스', code: '000660' },
+          { id: '433584569', title: '산소호흡기 8일 카운트 다운', body: '본문', at: '2026-12-09 10:51', name: '코스피', code: null }],
+        posts: [{ id: after ? '433612880' : '433612921', title: after ? '둘째 쪽' : '낼~', body: '본문', at: '2026-12-09 17:45', name: '삼성공조', code: '006660' }] };
+    }
+    return { ok: true, next: after ? null : '-433611671',
+      posts: [{ id: after ? '433611643' : '433612115', title: after ? '둘째 쪽' : '기법이 없으면', body: '첫 줄\n둘째 줄', at: '2026-12-09 17:26' }] };
+  };
+  h.c.api.talks = async (code, page) => {
+    asked.push(['daum', code, page]);
+    return { ok: true, posts: [{ id: '13580510', title: '다음 글', body: '본문', at: '2026-12-09 13:47' }] };
+  };
+  h.c.openRank = () => h.c.renderRank();
+  const list = () => h.elements.get('rankList').innerHTML;
+  const click = (sel, dataset) => h.c.rankClick({ closest: (s) => (s === sel ? { dataset } : null) });
+  const settle = () => new Promise((r) => { setTimeout(r, 0); });
+  h.c.openTalks('005930', '삼성전자');
+  await settle();
+  assert.deepEqual(asked.splice(0), [['naver', '005930', undefined]], '종목 게시판은 네이버가 기본');
+  assert.match(list(), /← <span class="hname">삼성전자 토론<\/span><\/div><div class="rtabs"><button data-tsrc="naver" class="on">네이버<\/button><button data-tsrc="daum">다음<\/button><\/div>/);
+  assert.match(list(), /최신 글 · 네이버 증권 · 거르지 않음 · 누르면 본문/);
+  assert.match(list(), /data-talk="433612115"/);
+  click('[data-talk]', { talk: '433612115' });
+  assert.ok(list().includes('<div class="talkbody">첫 줄\n둘째 줄</div>'), '네이버 본문은 줄바꿈이 살아 있다(pre-wrap)');
+  // › — 앞 쪽 응답의 next 로 이어 받는다. 이을 값이 없으면 마지막 쪽(› 꺼짐)
+  click('[data-tpage]', { tpage: '1' });
+  await settle();
+  assert.deepEqual(asked.splice(0), [['naver', '005930', '-433611671']]);
+  assert.match(list(), /data-talk="433611643"/);
+  assert.match(list(), /2쪽<button data-tpage="1" title="다음 쪽" disabled>›<\/button>/, '이을 값이 없으면 › 를 끈다');
+  // 다음으로 바꾸면 1쪽부터 다음 종목 게시판, 다시 네이버로 오면 받아 둔 1쪽(1분 안이면 다시 묻지 않는다)
+  click('[data-tsrc]', { tsrc: 'daum' });
+  await settle();
+  assert.equal(h.run('talkPage'), 1);
+  assert.deepEqual(asked.splice(0), [['daum', '005930', 1]]);
+  assert.match(list(), /<button data-tsrc="naver">네이버<\/button><button data-tsrc="daum" class="on">다음<\/button>/);
+  assert.match(list(), /최신 글 · 다음 금융 · 거르지 않음/);
+  click('[data-tsrc]', { tsrc: 'naver' });
+  assert.deepEqual(asked, []);
+  assert.match(list(), /data-talk="433612115"/);
+  // 앞 쪽을 아직 못 받은 쪽은 묻지 않는다(이을 값이 없다)
+  assert.equal(h.c.loadTalks('000660', 2), undefined);
+  assert.deepEqual(asked, []);
+  // 첫 화면도 네이버 — 맨 위 출처 전환, 인기 글(위) · 전체 게시판 최신 글(아래), 글 줄마다 종목 이름
+  click('[data-back]', {});
+  await settle();
+  assert.deepEqual(asked.splice(0), [['naver', undefined, undefined]]);
+  assert.match(list(), /^<div class="rtabs"><button data-tsrc="naver" class="on">네이버<\/button><button data-tsrc="daum">다음<\/button><\/div>/);
+  assert.ok(list().includes('<div class="hit rrow" data-talk="433570260" title="오늘.내일은 안오른다. — 누르면 본문 보기"><span class="rat">12/09 08:26</span>'
+    + '<span class="tstock" data-tstock="000660" data-tname="SK하이닉스" title="누르면 SK하이닉스 토론 글">SK하이닉스</span><span class="hname">오늘.내일은 안오른다.</span></div>'),
+    '인기 글 줄 — 시각 · 종목 이름(누르면 그 종목 글) · 제목');
+  assert.match(list(), /인기 글 · 네이버 증권[^<]*<\/div><div class="hit rrow" data-talk="433570260"/, '인기 글이 위');
+  assert.match(list(), /<span class="tstock">코스피<\/span>/, '지수 · 해외 종목 글은 이름만(그 게시판으로 가지 않는다)');
+  assert.match(list(), /토론 게시판 최신 글 · 네이버 증권 · 거르지 않음 · 누르면 본문<span class="tpager">.*?<\/span><\/div><div class="hit rrow" data-talk="433612921"/);
+  assert.ok(!list().includes('토론 인기 종목'), '네이버 첫 화면에는 다음의 토론 인기 종목이 없다');
+  // › — 받는 동안 인기 글은 그대로, 최신 글 줄만 흐리게. 최신 글은 앞 쪽의 이을 값으로
+  click('[data-tpage]', { tpage: '1' });
+  assert.match(list(), /<div class="hit rrow" data-talk="433570260"/, '인기 글은 흐리게 하지 않는다');
+  assert.match(list(), /<div class="hit rrow tstale" data-talk="433612921"/);
+  await settle();
+  assert.deepEqual(asked.splice(0), [['naver', undefined, '-433612901']]);
+  assert.match(list(), /data-talk="433570260".*data-talk="433612880"/, '다음 쪽도 인기 글은 위에 그대로');
+  // 종목 이름을 누르면 그 종목 게시판(본문을 펼치지 않는다)
+  click('[data-tstock]', { tstock: '000660', tname: 'SK하이닉스' });
+  await settle();
+  assert.equal(h.run('JSON.stringify([rankView.group, talkPage, talkOpen])'), JSON.stringify([{ code: '000660', name: 'SK하이닉스', pct: null }, 1, null]));
+  assert.deepEqual(asked.splice(0), [['naver', '000660', undefined]]);
+  assert.match(list(), /← <span class="hname">SK하이닉스 토론/);
+  // 첫 화면에서 다음으로 바꾸면 다음의 토론 인기 종목 · 게시판 1쪽
+  click('[data-back]', {});
+  click('[data-tsrc]', { tsrc: 'daum' });
+  await settle();
+  assert.deepEqual(asked.splice(0), [['daum', undefined, 1]]);
+  assert.match(list(), /^<div class="rtabs"><button data-tsrc="naver">네이버<\/button><button data-tsrc="daum" class="on">다음<\/button><\/div>/);
+  assert.match(list(), /토론 게시판 최신 글 · 다음 금융/);
 });
 
 // 위험 · 자금 묶음의 줄에 마우스를 올리면 그 지표의 뜻과 읽는 법(MARKET_DESC, 2026-11-02 사용자 요청 "VIX · HY OAS 등 설명").

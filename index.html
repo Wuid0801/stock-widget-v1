@@ -454,6 +454,10 @@
   .rrow .rpct { flex: 0 0 50px; text-align: right; font-size: 11px; }
   .rrow .rval { flex: 0 0 42px; text-align: right; font-size: 10px; color: var(--mute); }
   .rrow .rat { flex: 0 0 auto; font-size: 10px; color: var(--mute); } /* 커뮤니티 글의 시각(MM/DD HH:MM) */
+  /* 네이버 첫 화면 글의 종목 이름 — 국내 종목이면 누르면 그 종목 게시판(지수 · 해외는 이름만) */
+  .rrow .tstock { flex: 0 1 auto; max-width: 84px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; color: var(--mute); }
+  .rrow .tstock[data-tstock] { color: var(--accent); }
+  .rrow .tstock[data-tstock]:hover { text-decoration: underline; }
   /* 커뮤니티 글 본문(펼침) — 본문만, 글 줄과 구분되는 배경 상자(2026-12-09 사용자 요청 "배경색 줘서 잘 보이게") */
   .talkbody { margin: 2px 8px 8px; padding: 8px 10px; border: 1px solid var(--field-border); border-radius: 6px;
     background: var(--chip); color: var(--text); font-size: 12px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
