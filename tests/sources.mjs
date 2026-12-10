@@ -71,7 +71,7 @@ const GOOD = {
     const off = [0, 6].includes(new Date(`${date}T00:00:00Z`).getUTCDay());
     return { date, holiday: off, changed: false, reason: null, sessions: off ? [] : [{ session: 'REGULAR', start: '09:00', end: '15:30' }] };
   }) },
-  '커뮤니티': { ok: true, popular: Array(10).fill({ code: '005930', name: '삼성전자', pct: -2.35 }),
+  '커뮤니티': { ok: true,
     posts: Array(20).fill({ id: '1180206', title: '글', body: '본문', at: `${new Date().toISOString().slice(0, 10)} 10:00` }),
     stock: { ok: true, posts: Array(20).fill({ id: '13580510', title: '글', body: '본문', at: `${new Date().toISOString().slice(0, 10)} 10:00` }) } },
   '커뮤니티 (네이버)': { ok: true, next: '-433611671',

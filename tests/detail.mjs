@@ -567,11 +567,9 @@ const past = (date) => ({ kind: 'irPast', title: '잠정실적 공시', date });
   // 글자에 &quot; 같은 표기, 닉네임 daumName 은 옮기지 않는다)
   blocked = ['finance.daum.net'];
   let tk = await handlers['daum:talks']({});
-  check('커뮤니티 — 둘 다 못 받으면 ok:false', tk.ok === false && typeof tk.error === 'string', JSON.stringify(tk));
+  check('커뮤니티 — 못 받으면 ok:false', tk.ok === false && typeof tk.error === 'string', JSON.stringify(tk));
   blocked = [];
   Object.assign(DAUM, {
-    '/content/debate/popular?type=STOCK': { data: [{ symbolCode: 'A005930', name: '삼성전자', change: 'FALL', changeRate: 0.0235294118, hitCount: 70 },
-      { symbolCode: 'US.AAPL', name: '코드 이상' }] },
     '/content/debates/?page=1': { currentPage: 1, totalCount: 548514, totalPages: 27426, data: { notice: [{ id: 1172363, title: '공지' }], posts: [
       { id: 1180206, title: '이래서 주식은 매수가 &quot;중요&quot; ', content: ' &quot;비싸게&quot; 사면 &lt;의미&gt; 없음 &amp; 끝&#33; &#99999999; ',
         daumName: '닉네임', createdAt: '2026-12-09 16:02:28' },
@@ -582,25 +580,20 @@ const past = (date) => ({ kind: 'irPast', title: '잠정실적 공시', date });
   });
   calls.length = 0;
   tk = await handlers['daum:talks']({});
-  check('커뮤니티 — 인기 종목(코드 · 이름 · 등락률, 코드가 이상한 줄은 뺀다) · 최신 글(번호 · 제목 · 본문 · 시각, 표기는 풀고 닉네임은 없다, 공지 · 번호 아닌 것 · 빈 제목은 뺀다)',
-    tk.ok && same(tk.popular.map((x) => [x.code, x.name]), [['005930', '삼성전자']]) && Math.abs(tk.popular[0].pct + 2.35294118) < 1e-6
-    && same(tk.posts, [{ id: '1180206', title: '이래서 주식은 매수가 "중요"', body: '"비싸게" 사면 <의미> 없음 & 끝! &#99999999;', at: '2026-12-09 16:02' }])
-    && tk.pages === 27426, JSON.stringify(tk));
-  check('커뮤니티 — 두 곳 모두 Referer · 시간 제한', calls.length === 2 && calls.every((c) => c.signal && c.referer === 'https://finance.daum.net/'),
-    calls.map((c) => c.url).join(' '));
-  blocked = ['/content/debate/popular'];
-  tk = await handlers['daum:talks']({});
-  check('커뮤니티 — 한쪽만 받아도 ok, 못 받은 쪽은 null', tk.ok && tk.popular === null && tk.posts.length === 1, JSON.stringify(tk));
-  blocked = [];
+  check('커뮤니티 — 최신 글(번호 · 제목 · 본문 · 시각, 표기는 풀고 닉네임은 없다, 공지 · 번호 아닌 것 · 빈 제목은 뺀다), 토론 인기 종목은 없다',
+    tk.ok && same(tk.posts, [{ id: '1180206', title: '이래서 주식은 매수가 "중요"', body: '"비싸게" 사면 <의미> 없음 & 끝! &#99999999;', at: '2026-12-09 16:02' }])
+    && tk.pages === 27426 && !('popular' in tk), JSON.stringify(tk));
+  check('커뮤니티 — 게시판 한 곳만, Referer · 시간 제한', calls.length === 1 && calls.every((c) => c.signal && c.referer === 'https://finance.daum.net/')
+    && !calls.some((c) => c.url.includes('/debate/popular')), calls.map((c) => c.url).join(' '));
   calls.length = 0;
   tk = await handlers['daum:talks']({}, '005930');
-  check('커뮤니티 — 종목 코드를 주면 그 종목 게시판 글만(인기 종목은 묻지 않는다)', tk.ok && tk.popular === null && calls.length === 1
+  check('커뮤니티 — 종목 코드를 주면 그 종목 게시판 글', tk.ok && calls.length === 1
     && same(tk.posts, [{ id: '13580510', title: '덜 오르는 이유?', body: '본문', at: '2026-12-09 13:47' }]) && tk.pages === null, JSON.stringify(tk));
-  // 쪽 넘기기(2026-12-09) — 토론 게시판은 어느 쪽이든 인기 종목도(사용자 요청 "쪽을 넘겨도 유지"), 전체 쪽 수는 totalPages 가 정수일 때만
+  // 쪽 넘기기(2026-12-09) — 전체 쪽 수는 totalPages 가 정수일 때만
   calls.length = 0;
   tk = await handlers['daum:talks']({}, null, 2);
-  check('커뮤니티 — 토론 게시판 2쪽은 그 쪽 글과 인기 종목', tk.ok && same(tk.popular.map((x) => x.code), ['005930']) && tk.pages === 27426
-    && calls.length === 2 && same(tk.posts.map((x) => x.id), ['1180180']), `${JSON.stringify(tk)} ${calls.map((c) => c.url).join(' ')}`);
+  check('커뮤니티 — 토론 게시판 2쪽', tk.ok && tk.pages === 27426
+    && calls.length === 1 && same(tk.posts.map((x) => x.id), ['1180180']), `${JSON.stringify(tk)} ${calls.map((c) => c.url).join(' ')}`);
   tk = await handlers['daum:talks']({}, '005930', 3);
   check('커뮤니티 — 종목 게시판도 쪽을 넘긴다(쪽 수가 글자면 모른다)', tk.ok && tk.pages === null && same(tk.posts.map((x) => [x.id, x.body]), [['13580400', '']]),
     JSON.stringify(tk));
@@ -650,7 +643,7 @@ const past = (date) => ({ kind: 'irPast', title: '잠정실적 공시', date });
   check('네이버 토론 — 못 받으면 ok:false', nt.ok === false && typeof nt.error === 'string', JSON.stringify(nt));
   blocked = [];
 
-  // 네이버 첫 화면(코드 없음) — 인기 글(posts/hot, 앞 10건)과 전체 게시판 최신 글(posts, 이어 받기). 인기 글에는 지수 · 해외 종목
+  // 네이버 첫 화면(코드 없음) — 인기 글(posts/hot, 온 것 다 — 2026-12-10 사용자 요청)과 전체 게시판 최신 글(posts, 이어 받기). 인기 글에는 지수 · 해외 종목
   // 글도 섞여 온다(같은 날 사용자 PC 응답 — discussionType domesticIndex · foreignStock)
   const hotList = [nv(433570260, { itemCode: '000660', itemName: 'SK하이닉스' }),
     nv(433584569, { discussionType: 'domesticIndex', itemCode: 'KOSPI', itemName: '코스피' }),
@@ -663,8 +656,8 @@ const past = (date) => ({ kind: 'irPast', title: '잠정실적 공시', date });
       posts: Array.from({ length: 20 }, (_, i) => nv(433612921 - i, { itemCode: '006660', itemName: '삼성공조' })) });
   calls.length = 0;
   nt = await handlers['naver:talks']({});
-  check('네이버 첫 화면 — 인기 글은 앞 10건, 글마다 종목 이름 · 국내 종목만 코드(지수 · 해외는 null)',
-    nt.ok && nt.hot.length === 10 && same(nt.hot.slice(0, 3).map((x) => [x.id, x.name, x.code]),
+  check('네이버 첫 화면 — 인기 글은 온 것 다(자르지 않는다), 글마다 종목 이름 · 국내 종목만 코드(지수 · 해외는 null)',
+    nt.ok && nt.hot.length === 12 && same(nt.hot.slice(0, 3).map((x) => [x.id, x.name, x.code]),
       [['433570260', 'SK하이닉스', '000660'], ['433584569', '코스피', null], ['433598824', '엔비디아', null]])
     && nt.hot[0].body === '본문' && nt.hot[0].at === '2026-12-09 17:20', JSON.stringify(nt.hot && nt.hot.slice(0, 3)));
   check('네이버 첫 화면 — 전체 게시판 최신 글 20건(종목 이름 · 코드), 다음 쪽을 이을 값, 두 주소를 한 번씩',
@@ -676,7 +669,7 @@ const past = (date) => ({ kind: 'irPast', title: '잠정실적 공시', date });
   calls.length = 0;
   nt = await handlers['naver:talks']({}, null, '-433612901');
   check('네이버 첫 화면 — 다음 쪽도 인기 글을 같이(위에 그대로), 최신 글은 이을 값으로',
-    nt.ok && nt.hot.length === 10 && same(nt.posts.map((x) => x.id), ['433612880']) && nt.next === null && calls.length === 2
+    nt.ok && nt.hot.length === 12 && same(nt.posts.map((x) => x.id), ['433612880']) && nt.next === null && calls.length === 2
     && calls.some((c) => c.url.endsWith('/discussion/posts?discussionType=domesticStock&pageSize=20&offset=-433612901')),
     calls.map((c) => c.url).join(' '));
   blocked = ['/discussion/posts/hot'];

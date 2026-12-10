@@ -1367,10 +1367,10 @@ ipcMain.handle('daum:marketDays', async () => {
 });
 
 // 커뮤니티(시장 순위 창의 '커뮤니티' 탭, 2026-12-09 사용자 요청 — 앱 안에서 글을 읽는다) — 다음 금융 종목토론.
-// 코드 없이 부르면 토론 게시판, 종목 코드를 주면 그 종목 게시판의 글 20건씩(page 쪽, 1부터 — pages 는 전체 쪽 수). 토론 게시판
-// 에는 어느 쪽이든 첫 화면의 토론 인기 종목(10)도 붙인다. 공식 API 가 아니다(같은 날 브라우저에서 쿠키 없이 받아짐 확인). 글 목록에
-// 본문이 통째로 온다(태그 없는 글자 · 줄바꿈은 빠져 있다 · &quot; 같은 표기는 풀어 준다) — 글 하나를 따로 받는 곳은 찾지 못했다.
-// 닉네임은 옮기지 않는다. 한쪽만 받아도 ok(못 받은 쪽은 null), 둘 다 못 받으면 ok:false.
+// 코드 없이 부르면 토론 게시판, 종목 코드를 주면 그 종목 게시판의 글 20건씩(page 쪽, 1부터 — pages 는 전체 쪽 수). 토론 인기
+// 종목(content/debate/popular)은 2026-12-10 사용자 요청("종목 리스트 말고 글 리스트만")으로 받지 않는다. 공식 API 가 아니다(같은 날
+// 브라우저에서 쿠키 없이 받아짐 확인). 글 목록에 본문이 통째로 온다(태그 없는 글자 · 줄바꿈은 빠져 있다 · &quot; 같은 표기는 풀어
+// 준다) — 글 하나를 따로 받는 곳은 찾지 못했다. 닉네임은 옮기지 않는다.
 const TALK_ID_RE = /^\d{1,12}$/;
 const TALK_ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
 const talkText = (v) => String(v ?? '').replace(/&(?:(amp|lt|gt|quot|apos|nbsp)|#(\d{1,7}));/g,
@@ -1382,26 +1382,23 @@ ipcMain.handle('daum:talks', async (_e, code, page) => {
   const c = code == null ? '' : String(code);
   const p = page == null ? 1 : page;
   if ((c && !/^[0-9A-Z]{6}$/.test(c)) || !Number.isInteger(p) || p < 1 || p > 100000) return { ok: false, error: '잘못된 요청' };
-  const [pop, list] = await Promise.allSettled([
-    c ? null : daumJson('https://finance.daum.net/content/debate/popular?type=STOCK&limit=10'),
-    daumJson(`https://finance.daum.net/content/debates/${c ? `A${c}?symbolCode=A${c}&` : '?'}page=${p}&perPage=20&notice=false&pagination=true`),
-  ]);
-  const popular = pop.status === 'fulfilled' && Array.isArray(pop.value?.data) ? pop.value.data
-    .map((x) => ({ code: String(x?.symbolCode ?? '').replace(/^A/, ''), name: String(x?.name ?? ''), pct: daumPct(x) }))
-    .filter((x) => x.name && /^[0-9A-Z]{6}$/.test(x.code)) : null;
-  const posts = list.status === 'fulfilled' ? talkPosts(list.value) : null;
-  if (!popular && !posts) return { ok: false, error: (pop.reason || list.reason)?.message || '토론 조회 실패' };
-  return { ok: true, popular, posts, pages: Number.isInteger(list.value?.totalPages) ? list.value.totalPages : null };
+  try {
+    const j = await daumJson(`https://finance.daum.net/content/debates/${c ? `A${c}?symbolCode=A${c}&` : '?'}page=${p}&perPage=20&notice=false&pagination=true`);
+    const posts = talkPosts(j);
+    if (!posts) return { ok: false, error: '모양이 다른 응답' };
+    return { ok: true, posts, pages: Number.isInteger(j?.totalPages) ? j.totalPages : null };
+  } catch (e) {
+    return { ok: false, error: e.message || '토론 조회 실패' };
+  }
 });
 
 // 네이버 종목토론(커뮤니티의 '네이버' — 기본, 2026-12-09 사용자 선택) — 글 20건씩. 종목 코드가 있으면 그 종목 게시판(by-item),
-// 없으면 첫 화면: 인기 글(posts/hot, 앞 10건 — 다음의 토론 인기 종목 10 자리)과 전체 게시판 최신 글(posts). 인기 글은 어느 쪽에서나
-// 같이 받는다(다음 첫 화면처럼 위에 그대로). 공식 API 가 아니다(같은 날 사용자 PC 에서 로그인 없이 200 · 다음 쪽까지 확인 — 이 작업
+// 없으면 첫 화면: 인기 글(posts/hot, 온 20건 다 — 2026-12-10 사용자 요청)과 전체 게시판 최신 글(posts). 인기 글은 어느 쪽에서나
+// 같이 받는다(쪽을 넘겨도 위에 그대로). 공식 API 가 아니다(같은 날 사용자 PC 에서 로그인 없이 200 · 다음 쪽까지 확인 — 이 작업
 // 환경에서는 네이버를 직접 열어 보지 못했다). 쪽 번호가 아니라 앞 쪽 응답의 lastOffset 을 offset 으로 넘겨 이어 받는다(next — 한 쪽이
 // 다 차지 않으면 끝). 본문 contentSwReplaced 는 줄바꿈이 <br> 이라 줄바꿈으로 바꾸고 다른 태그는 뺀다. 첫 화면 글에는 종목
 // 이름(name)과, 국내 종목이면 그 게시판으로 갈 코드(code — 지수 · 해외 종목 글은 null)를 붙인다. 닉네임 · 사진은 옮기지 않는다.
 const NAVER_TALK_N = 20;
-const NAVER_HOT_N = 10;
 const TALK_OFFSET_RE = /^-?\d{1,19}$/;
 const naverTalkPosts = (arr, item) => arr.map((x) => ({ id: String(x?.id ?? ''), title: talkText(x?.title),
   body: talkText(String(x?.contentSwReplaced ?? '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]*>/g, '')),
@@ -1419,7 +1416,7 @@ ipcMain.handle('naver:talks', async (_e, code, offset) => {
     naverJson(`${base}${c ? `/by-item?itemCode=${c}&` : '?'}discussionType=domesticStock&pageSize=${NAVER_TALK_N}`
       + `${c ? '&isHolderOnly=false&excludesItemNews=true&isItemNewsOnly=false' : ''}${o ? `&offset=${o}` : ''}`),
   ]);
-  const hotPosts = hot.status === 'fulfilled' && Array.isArray(hot.value?.posts) ? naverTalkPosts(hot.value.posts, true).slice(0, NAVER_HOT_N) : null;
+  const hotPosts = hot.status === 'fulfilled' && Array.isArray(hot.value?.posts) ? naverTalkPosts(hot.value.posts, true) : null;
   const j = list.status === 'fulfilled' && Array.isArray(list.value?.posts) ? list.value : null;
   if (!hotPosts && !j) return { ok: false, error: (hot.reason || list.reason)?.message || '모양이 다른 응답' };
   const next = j && j.posts.length >= NAVER_TALK_N && TALK_OFFSET_RE.test(String(j.lastOffset ?? '')) ? String(j.lastOffset) : null;

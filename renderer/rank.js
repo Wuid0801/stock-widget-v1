@@ -380,26 +380,24 @@ function marketHtml() {
     + out.join('');
 }
 
-// 커뮤니티 화면(cm, 2026-12-09 사용자 요청 — 앱 안에서 읽는다) — 다음 금융 종목토론(main 의 daum:talks). 첫 화면은 토론 인기 종목과
-// 토론 게시판 최신 글, 인기 종목을 누르면 그 종목 게시판의 최신 글(g — rankView.group, 맨 위 ← 줄로 돌아온다). 글을 누르면 그 아래에
-// 본문을 펼친다(talkOpen, 한 번에 하나 — 다시 누르면 접는다). 글 목록은 20건씩 쪽으로 넘긴다(talkPage — 머리줄 오른쪽과 맨 아래의
-// ‹ N쪽 ›, 2026-12-09 사용자 요청). 토론 인기 종목은 토론 게시판의 어느 쪽에서나 위에 둔다. 닉네임은 main 이 옮기지 않는다. 거르지 않는다.
-// stale 이면 d 는 옆 쪽 것 — 새 쪽을 받는 동안 글 줄만 흐리게 두고 인기 종목은 그대로(깜빡이지 않게, 2026-12-09 사용자 요청).
-// 맨 위(종목 게시판은 ← 줄 아래) '네이버 | 다음' 으로 출처를 바꾼다(talkSrc — 기본 네이버, main 의 naver:talks). 네이버 첫 화면은
-// 토론 인기 종목 대신 인기 글(d.hot)이고, 첫 화면 글 줄에는 종목 이름이 붙는다(국내 종목이면 누르면 그 종목 게시판 — data-tstock).
-// 네이버는 쪽 수를 몰라 다음 쪽을 이을 값(next)이 없으면 › 를 끈다.
+// 커뮤니티 화면(cm, 2026-12-09 사용자 요청 — 앱 안에서 읽는다) — 종목토론 글 목록. 첫 화면은 토론 게시판 최신 글(네이버는 그 위에
+// 인기 글 d.hot — 쪽을 넘겨도 위에 그대로), g(rankView.group)가 있으면 그 종목 게시판의 최신 글(맨 위 ← 줄로 돌아온다). 다음의 토론
+// 인기 종목 목록은 2026-12-10 사용자 요청("종목 리스트 말고 글 리스트만")으로 뺐다. 글을 누르면 그 아래에 본문을 펼친다(talkOpen,
+// 한 번에 하나 — 다시 누르면 접는다). 글 목록은 20건씩 쪽으로 넘긴다(talkPage — 머리줄 오른쪽과 맨 아래의 ‹ N쪽 ›). 닉네임은 main 이
+// 옮기지 않는다. 거르지 않는다. stale 이면 d 는 옆 쪽 것 — 새 쪽을 받는 동안 최신 글 줄만 흐리게 둔다(깜빡이지 않게).
+// 맨 위(종목 게시판은 ← 줄 아래) '네이버 | 다음' 으로 출처를 바꾼다(talkSrc — 기본 네이버, main 의 naver:talks · daum:talks). 네이버
+// 첫 화면 글 줄에는 종목 이름이 붙는다(국내 종목이면 누르면 그 종목 게시판 — data-tstock). 네이버는 쪽 수를 몰라 다음 쪽을 이을
+// 값(next)이 없으면 › 를 끈다.
 function talksHtml(d, g, page, stale) {
   const naver = talkSrc === 'naver';
-  const head = (g ? `<div class="hit rback" data-back="1" title="커뮤니티 첫 화면으로">← <span class="hname">${esc(g.name)} 토론</span>`
-    + `${g.pct == null ? '' : rankPct(g.pct)}</div>` : '') + '<div class="rtabs">'
+  const head = (g ? `<div class="hit rback" data-back="1" title="커뮤니티 첫 화면으로">← <span class="hname">${esc(g.name)} 토론</span></div>` : '')
+    + '<div class="rtabs">'
     + [['naver', '네이버'], ['daum', '다음']].map(([s, label]) => `<button data-tsrc="${s}"${s === talkSrc ? ' class="on"' : ''}>${label}</button>`).join('')
     + '</div>';
   if (!d) return `${head}<div class="qhint">토론 글을 불러오는 중…</div>`;
   if (!d.ok) return `${head}<div class="qhint">토론 글을 불러오지 못했습니다 (${esc(d.error || '알 수 없는 오류')})</div>`;
   const pager = `<span class="tpager"><button data-tpage="-1" title="앞 쪽"${page > 1 ? '' : ' disabled'}>‹</button>${page}쪽`
     + `<button data-tpage="1" title="다음 쪽"${(d.pages != null && page >= d.pages) || d.next === null ? ' disabled' : ''}>›</button></span>`;
-  const pop = (d.popular || []).map((s, i) => `<div class="hit rrow" data-tp="${i}" title="누르면 ${esc(s.name)} 토론 글">`
-    + `<span class="rk">${i + 1}</span><span class="hname">${esc(s.name)}</span>${s.pct == null ? '' : rankPct(s.pct)}</div>`).join('');
   const row = (p, dim) => `<div class="hit rrow${dim ? ' tstale' : ''}" data-talk="${esc(p.id)}" title="${esc(p.title)} — 누르면 본문 ${p.id === talkOpen ? '접기' : '보기'}">`
     + `<span class="rat">${p.at ? `${p.at.slice(5, 10).replace('-', '/')} ${p.at.slice(11)}` : ''}</span>`
     + (p.name ? `<span class="tstock"${p.code ? ` data-tstock="${esc(p.code)}" data-tname="${esc(p.name)}" title="누르면 ${esc(p.name)} 토론 글"` : ''}>${esc(p.name)}</span>` : '')
@@ -407,8 +405,7 @@ function talksHtml(d, g, page, stale) {
     + (p.id === talkOpen ? `<div class="talkbody">${esc(p.body || '(본문 없음)')}</div>` : '');
   const hot = (d.hot || []).map((p) => row(p, false)).join('');
   const posts = (d.posts || []).map((p) => row(p, stale)).join('');
-  const body = (pop ? `<div class="qhint rnote">토론 인기 종목 · 다음 금융 · 누르면 그 종목 글</div>${pop}` : '')
-    + (hot ? `<div class="qhint rnote">인기 글 · 네이버 증권 · 누르면 본문, 종목 이름은 그 종목 글</div>${hot}` : '')
+  const body = (hot ? `<div class="qhint rnote">인기 글 · 네이버 증권 · 누르면 본문, 종목 이름은 그 종목 글</div>${hot}` : '')
     + (posts ? `<div class="qhint rnote tphead">${g ? '최신 글' : '토론 게시판 최신 글'} · ${naver ? '네이버 증권' : '다음 금융'} · 거르지 않음 · 누르면 본문${pager}</div>`
       + `${posts}<div class="tpfoot">${pager}</div>` : '');
   return head + (body || `<div class="qhint">토론 글이 없습니다</div>${page > 1 ? `<div class="tpfoot">${pager}</div>` : ''}`);
@@ -520,7 +517,7 @@ function openRank() {
 
 // 지표 화면의 커뮤니티 버튼(2026-12-09 사용자 요청) — 순위 창을 커뮤니티 탭의 그 종목 게시판 1쪽으로 연다(← 는 커뮤니티 첫 화면)
 function openTalks(code, name) {
-  rankView = { market: 'cm', kind: null, group: { code, name, pct: null } };
+  rankView = { market: 'cm', kind: null, group: { code, name } };
   talkPage = 1;
   talkOpen = null;
   openRank();
@@ -542,19 +539,9 @@ function rankClick(target) {
     select(pick.dataset.sym).catch(console.error);
     return;
   }
-  const tp = target.closest('[data-tp]'); // 커뮤니티의 토론 인기 종목 — 그 종목 게시판 글로
-  const hot = tp && rankCache.get(talkKey(null, talkPage)); // 지금 보이는 쪽의 인기 종목
-  const stock = hot && hot.d && hot.d.ok && hot.d.popular && hot.d.popular[Number(tp.dataset.tp)];
-  if (stock) {
-    rankView = { ...rankView, group: stock };
-    talkPage = 1;
-    talkOpen = null;
-    renderRank();
-    return;
-  }
   const ts = target.closest('[data-tstock]'); // 네이버 첫 화면 글 줄의 종목 이름 — 그 종목 게시판 글로(글 줄의 본문보다 먼저)
   if (ts) {
-    rankView = { ...rankView, group: { code: ts.dataset.tstock, name: ts.dataset.tname, pct: null } };
+    rankView = { ...rankView, group: { code: ts.dataset.tstock, name: ts.dataset.tname } };
     talkPage = 1;
     talkOpen = null;
     renderRank();

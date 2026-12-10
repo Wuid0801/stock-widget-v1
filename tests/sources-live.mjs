@@ -265,7 +265,6 @@ export const CHECKS = [
     name: '커뮤니티', source: '다음 금융 종목토론',
     call: async (h) => ({ ...(await h['daum:talks']({})), stock: await h['daum:talks']({}, '005930') }),
     verify: (r) => [...okOf(r), ...(r && r.ok ? [
-      ...need(Array.isArray(r.popular) && r.popular.length >= 5, '토론 인기 종목이 5개 미만'),
       ...need(Array.isArray(r.posts) && r.posts.length >= 5, '토론 게시판 글이 5개 미만'),
       ...need(Array.isArray(r.posts) && r.posts.some((p) => p.at && recent(p.at.slice(0, 10), 7)), '7일 안 글이 없음'),
       ...need(Array.isArray(r.posts) && r.posts.some((p) => p.body), '본문이 없음'),
