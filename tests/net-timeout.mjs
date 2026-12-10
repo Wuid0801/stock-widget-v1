@@ -34,6 +34,7 @@ const CALLS = {
   'daum:marketDays': [],
   'daum:talks': [],
   'naver:talks': ['005930'],
+  'stocktwits:talks': ['AAPL'],
   'naver:events': ['005930.KS'],
   'yf:search': ['삼성'],
   'yf:chart': [{ symbol: '005930.KS', range: '1d', interval: '5m' }],

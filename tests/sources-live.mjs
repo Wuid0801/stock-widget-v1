@@ -295,6 +295,26 @@ export const CHECKS = [
     ] : [])],
   },
   {
+    // 커뮤니티의 StockTwits(2026-12-10 — 미국 종목, 영어) — 애플 1쪽과 이어 받은 2쪽, 첫 화면(지금 뜨는 종목들의 글 — 글마다 종목 기호).
+    // 한 종목에 하루 수백 건이라 일주일 안 글이 있어야 한다. 앱은 Electron net.fetch 로 받는다(이 파일만 돌리면 Node fetch — sources-electron 이 진짜로 본다)
+    name: '커뮤니티 (StockTwits)', source: 'StockTwits',
+    call: async (h) => {
+      const r = await h['stocktwits:talks']({}, 'AAPL');
+      return { ...r, second: r && r.next ? await h['stocktwits:talks']({}, 'AAPL', r.next) : null, front: await h['stocktwits:talks']({}) };
+    },
+    verify: (r) => [...okOf(r), ...(r && r.ok ? [
+      ...need(Array.isArray(r.posts) && r.posts.length >= 10, '글이 10개 미만'),
+      ...need(Array.isArray(r.posts) && r.posts.some((p) => p.at && recent(p.at.slice(0, 10), 7)), '7일 안 글이 없음'),
+      ...need(!!r.next, '다음 쪽을 이을 값(cursor.max)이 없음'),
+      ...okOf(r.second).map((m) => `2쪽: ${m}`),
+      ...need(r.second && Array.isArray(r.second.posts) && r.second.posts.length && r.posts.length
+        && Number(r.second.posts[0].id) < Number(r.posts[r.posts.length - 1].id), '2쪽이 1쪽보다 오래된 글로 이어지지 않음'),
+      ...okOf(r.front).map((m) => `첫 화면: ${m}`),
+      ...need(r.front && Array.isArray(r.front.posts) && r.front.posts.length >= 10 && r.front.posts.some((p) => p.code), '첫 화면 글이 10개 미만이거나 종목 기호가 없음'),
+      ...need(r.front && !!r.front.next, '첫 화면의 다음 쪽을 이을 값이 없음'),
+    ] : [])],
+  },
+  {
     name: '종목 지표 (미국 · ETF)', source: '네이버 해외 종목 정보 · ETF',
     call: async (h) => ({ us: await h['naver:detail']({}, 'AAPL'), etf: await h['naver:detail']({}, '069500.KS') }),
     verify: (r) => [

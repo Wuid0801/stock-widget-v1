@@ -1423,6 +1423,38 @@ ipcMain.handle('naver:talks', async (_e, code, offset) => {
   return { ok: true, hot: hotPosts, posts: j ? naverTalkPosts(j.posts, !c) : null, next };
 });
 
+// StockTwits(미국 종목 커뮤니티, 2026-12-10 사용자 요청) — 메시지 30건 안팎씩, 키 없음. 기호를 주면 그 종목(api/2/streams/symbol/{기호}.json),
+// 없으면 커뮤니티 첫 화면(streams/trending.json — 지금 뜨는 종목들의 최신 글, 글마다 종목 기호를 name · code 로 붙인다 — 누르면 그
+// 종목 글). 공식 공개 API 로 안내된 것은 아니다 — 같은 날 브라우저에서 열리는 것을 확인했고, CNN 처럼 같은 네트워크 스택인 Electron
+// net.fetch 로 받는다(User-Agent 는 그대로). 앞 쪽 응답의 cursor.max 를 max 로 넘기면 그보다 오래된 글이 겹치지 않게 온다(next — more 가
+// 아니면 끝). 야후 기호의 '-'(BRK-B)는 StockTwits 에서 '.'(BRK.B — 같은 날 200 확인). 글에는 제목이 없어 본문을 한 줄로 펴 제목 줄에
+// 쓰고(줄은 말줄임), 본문은 줄바꿈 그대로. 시각은 UTC 라 한국 시각으로 바꾼다. 닉네임 · 사진 · 강세/약세 표시는 옮기지 않는다.
+const ST_SYM_RE = /^[A-Z][A-Z0-9.-]{0,9}$/;
+ipcMain.handle('stocktwits:talks', async (_e, symbol, max) => {
+  const s = symbol == null ? '' : String(symbol);
+  const m = max == null ? '' : String(max);
+  if ((s && !ST_SYM_RE.test(s)) || (m && !TALK_ID_RE.test(m))) return { ok: false, error: '잘못된 요청' };
+  try {
+    const res = await netFetch(`https://api.stocktwits.com/api/2/streams/${s ? `symbol/${s.replace(/-/g, '.')}` : 'trending'}.json${m ? `?max=${m}` : ''}`, {},
+      (u, o) => net.fetch(u, o));
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const j = await res.json();
+    if (!Array.isArray(j?.messages)) return { ok: false, error: '모양이 다른 응답' };
+    const posts = j.messages.map((x) => {
+      const body = talkText(x?.body);
+      const ms = Date.parse(String(x?.created_at ?? ''));
+      const sym = s ? '' : String(x?.symbols?.[0]?.symbol ?? '');
+      return { id: String(x?.id ?? ''), title: body.replace(/\s+/g, ' '), body,
+        at: Number.isFinite(ms) ? new Date(ms + 9 * 3600000).toISOString().slice(0, 16).replace('T', ' ') : null,
+        ...(s ? {} : { name: talkText(sym), code: ST_SYM_RE.test(sym) ? sym : null }) };
+    }).filter((x) => TALK_ID_RE.test(x.id) && x.title);
+    const next = j.cursor?.more && TALK_ID_RE.test(String(j.cursor.max ?? '')) ? String(j.cursor.max) : null;
+    return { ok: true, posts, next };
+  } catch (e) {
+    return { ok: false, error: e.message || '토론 조회 실패' };
+  }
+});
+
 // 회사 홈페이지 주소(home/corp 의 home) — http(s) 만. 앞에 scheme 이 없으면(www.… 꼴) http:// 를 붙인다. 아니면 null
 function corpHome(corp) {
   const s = corp && !corp.missing && typeof corp.home === 'string' ? corp.home.trim() : '';

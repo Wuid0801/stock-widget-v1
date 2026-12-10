@@ -102,7 +102,7 @@ async function refreshNow() {
   document.getElementById('rankRefresh').onclick = () => {
     const { market, kind, group } = rankView;
     if (market === 'mk') loadMarket();
-    else if (market === 'cm') loadTalks(group ? group.code : undefined, talkPage);
+    else if (market === 'cm') loadTalks(group ? group.code : undefined, talkPage, talkSrcOf(group));
     else loadRank(market, kind, group ? group.no : undefined);
     renderRank();
   };
@@ -260,9 +260,9 @@ async function refreshNow() {
       if (item) openFlow({ kind: 'stock', symbol: item.symbol, name: item.name });
       return;
     }
-    if (e.target.closest('[data-talks]')) { // 커뮤니티 — 순위 창 커뮤니티 탭의 이 종목 게시판
+    if (e.target.closest('[data-talks]')) { // 커뮤니티 — 순위 창 커뮤니티 탭의 이 종목 게시판(미국 종목은 StockTwits)
       const item = selectedItem();
-      if (item) openTalks(item.symbol.split('.')[0], item.name);
+      if (item) openTalks(item.symbol.split('.')[0], item.name, !isDomestic(item.symbol));
       return;
     }
     const hp = e.target.closest('[data-home]'); // 회사 개요의 홈페이지(브라우저)

@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('api', {
   marketDays: () => ipcRenderer.invoke('daum:marketDays'),
   talks: (code, page) => ipcRenderer.invoke('daum:talks', code, page),
   naverTalks: (code, offset) => ipcRenderer.invoke('naver:talks', code, offset),
+  stocktwitsTalks: (symbol, max) => ipcRenderer.invoke('stocktwits:talks', symbol, max),
   rank: (req) => ipcRenderer.invoke('naver:rank', req),
   marketExtras: () => ipcRenderer.invoke('market:extras'),
   flowHistory: () => ipcRenderer.invoke('market:flowHistory'),

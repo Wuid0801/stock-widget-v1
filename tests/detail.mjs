@@ -679,6 +679,64 @@ const past = (date) => ({ kind: 'irPast', title: '잠정실적 공시', date });
   nt = await handlers['naver:talks']({});
   check('네이버 첫 화면 — 둘 다 못 받으면 ok:false', nt.ok === false && typeof nt.error === 'string', JSON.stringify(nt));
   blocked = [];
+
+  // StockTwits(2026-12-10 — 미국 종목 커뮤니티). 모양은 같은 날 브라우저 응답에서 쓰는 필드만(제목 없이 body, 시각은 UTC, 다음 쪽은
+  // cursor.max 를 max 로 — 겹치지 않는다). 기호 없이 부르면 첫 화면(streams/trending — 글마다 symbols)
+  const stm = (id, extra = {}) => ({ id, body: `글 ${id}`, created_at: '2026-12-10T01:50:18Z', user: { username: '닉네임' },
+    entities: { sentiment: { basic: 'Bullish' } }, symbols: [{ symbol: 'AAPL', title: 'Apple Inc' }], ...extra });
+  DAUM['api.stocktwits.com/api/2/streams/symbol/AAPL.json'] = (url) => (url.endsWith('?max=671268303')
+    ? { cursor: { more: false, max: 671268000 }, messages: [stm(671268000)] }
+    : { cursor: { more: true, max: 671268303, since: 671280144 }, messages: [
+      stm(671280144, { body: ' $AAPL Just &amp; saying\n\n“B” line2 ', created_at: '2026-12-09T20:30:00Z' }),
+      stm('https://evil'), stm(671270000, { body: '  ' }), stm(671268303)] });
+  calls.length = 0;
+  let st = await handlers['stocktwits:talks']({}, 'AAPL');
+  check('StockTwits — 번호 · 제목(본문을 한 줄로) · 본문(줄바꿈 그대로, 표기는 푼다) · 한국 시각, 닉네임 · 강세/약세는 없다, 번호 아닌 것 · 빈 글은 뺀다',
+    st.ok && same(st.posts[0], { id: '671280144', title: '$AAPL Just & saying “B” line2', body: '$AAPL Just & saying\n\n“B” line2', at: '2026-12-10 05:30' })
+    && st.posts.length === 2 && !/닉네임|Bullish/.test(JSON.stringify(st)), JSON.stringify(st.posts && st.posts[0]));
+  check('StockTwits — 더 있으면 다음 쪽을 이을 값(cursor.max), 시간 제한', st.next === '671268303' && calls.length === 1 && calls[0].signal
+    && calls[0].url === 'https://api.stocktwits.com/api/2/streams/symbol/AAPL.json', calls.map((c) => c.url).join(' '));
+  st = await handlers['stocktwits:talks']({}, 'AAPL', '671268303');
+  check('StockTwits — 이을 값을 max 로 넘겨 다음 쪽, 더 없으면 끝(next null)', st.ok && same(st.posts.map((x) => x.id), ['671268000'])
+    && st.next === null && calls[1].url.endsWith('/symbol/AAPL.json?max=671268303'), JSON.stringify(st));
+  DAUM['api.stocktwits.com/api/2/streams/symbol/BRK.B.json'] = { cursor: { more: false }, messages: [] };
+  st = await handlers['stocktwits:talks']({}, 'BRK-B');
+  check("StockTwits — 야후 기호의 '-' 는 '.'(BRK-B → BRK.B)", st.ok && st.posts.length === 0 && st.next === null
+    && calls[2].url.endsWith('/symbol/BRK.B.json'), JSON.stringify(st));
+  calls.length = 0;
+  const badSt = [await handlers['stocktwits:talks']({}, '../x'), await handlers['stocktwits:talks']({}, 'aapl'),
+    await handlers['stocktwits:talks']({}, 'AAPL.json?x=1'), await handlers['stocktwits:talks']({}, 'AAPL', 'abc'),
+    await handlers['stocktwits:talks']({}, 'AAPL', '1&x=2')];
+  check('StockTwits — 기호 · 이을 값이 이상하면 묻지 않고 잘못된 요청', badSt.every((x) => x.ok === false && x.error === '잘못된 요청') && calls.length === 0,
+    JSON.stringify(badSt));
+  DAUM['api.stocktwits.com/api/2/streams/symbol/MSFT.json'] = { errors: [{ message: 'x' }] };
+  st = await handlers['stocktwits:talks']({}, 'MSFT');
+  check('StockTwits — 모양이 다르면 ok:false', st.ok === false && st.error === '모양이 다른 응답', JSON.stringify(st));
+  st = await handlers['stocktwits:talks']({}, 'NOSUCH');
+  check('StockTwits — 없는 기호(404)는 ok:false', st.ok === false && st.error === 'HTTP 404', JSON.stringify(st));
+  DAUM['api.stocktwits.com/api/2/streams/trending.json'] = (url) => (url.endsWith('?max=671280154')
+    ? { cursor: { more: true, max: 671280000 }, messages: [stm(671280100, { symbols: [{ symbol: 'TSLA' }] })] }
+    : { cursor: { more: true, max: 671280154 }, messages: [
+      stm(671280401, { symbols: [{ symbol: 'NVDA', title: 'NVIDIA Corp' }, { symbol: 'AMD' }] }),
+      stm(671280300, { symbols: [{ symbol: 'BTC.X' }] }), stm(671280200, { symbols: [{ symbol: 'x y' }] }), stm(671280154, { symbols: [] })] });
+  calls.length = 0;
+  st = await handlers['stocktwits:talks']({});
+  check('StockTwits 첫 화면 — 지금 뜨는 종목들의 글(streams/trending), 글마다 첫 종목 기호(이름 · 누를 기호 — 이상한 기호는 이름만)',
+    st.ok && same(st.posts.map((x) => [x.id, x.name, x.code]),
+      [['671280401', 'NVDA', 'NVDA'], ['671280300', 'BTC.X', 'BTC.X'], ['671280200', 'x y', null], ['671280154', '', null]])
+    && st.next === '671280154' && calls.length === 1 && calls[0].url === 'https://api.stocktwits.com/api/2/streams/trending.json',
+    `${JSON.stringify(st.posts)} ${calls.map((c) => c.url).join(' ')}`);
+  st = await handlers['stocktwits:talks']({}, null, '671280154');
+  check('StockTwits 첫 화면 — 다음 쪽도 이을 값으로', st.ok && same(st.posts.map((x) => [x.id, x.code]), [['671280100', 'TSLA']])
+    && st.next === '671280000' && calls[1].url.endsWith('/streams/trending.json?max=671280154'), JSON.stringify(st));
+  blocked = ['api.stocktwits.com'];
+  st = await handlers['stocktwits:talks']({}, 'AAPL');
+  check('StockTwits — 못 받으면 ok:false', st.ok === false && typeof st.error === 'string', JSON.stringify(st));
+  blocked = [];
+  // 브라우저에서 열리는 것을 확인해 CNN 처럼 Electron net.fetch(Chromium)로 받는다 — Node fetch 로 돌아가면 여기서 걸린다
+  const viaNet = loadMain({ globals: { fetch: async () => { throw new Error('Node fetch 로 감'); }, Date: ShiftDate }, electron: { net: { fetch: fakeFetch } } });
+  st = await viaNet['stocktwits:talks']({}, 'AAPL');
+  check('StockTwits — Electron net.fetch 로 받는다', st.ok && st.posts.length === 2, JSON.stringify(st).slice(0, 200));
 }
 
 console.log(fails ? `\nFAIL: ${fails}건` : '\nPASS: 실패 0건');

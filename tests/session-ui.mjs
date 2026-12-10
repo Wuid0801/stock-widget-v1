@@ -1695,7 +1695,8 @@ await test('metrics: US stock shows no investor table, consensus range in dollar
   assert.match(us, /목표가 평균 <b>\$324\.89<\/b> \(현재가 대비 -1\.55%\) · 의견 3\.70 \/ 5 · 최저 \$215\.00 ~ 최고 \$405\.00/);
   assert.match(us, /<td>영업이익\(EBIT\)<\/td><td>35\.7B<\/td>/, 'USD 백만 → B');
   assert.doesNotMatch(us, /실적 발표/, '일정이 없으면 그 줄이 없다');
-  assert.doesNotMatch(us, /data-talks|커뮤니티/, '미국 종목은 다음 종목토론이 없어 커뮤니티 버튼이 없다');
+  assert.match(us, /<h5>커뮤니티 <span>\(StockTwits · 영어\)<\/span><\/h5><button type="button" class="mxbtn" data-talks aria-label="애플 토론 글 보기">토론 글 보기<\/button>/,
+    '미국 종목은 StockTwits 커뮤니티 버튼(2026-12-10)');
 
   c.ETF = { ...KR_DETAIL, kind: 'etf', valuation: [], consensus: null, ir: null, quarters: null, peers: [],
     etf: { nav: 87038.98, deviation: -0.02, issuer: '삼성자산운용(ETF)', baseIndex: '코스피 200', dividendYield: 0.98 } };
@@ -3867,7 +3868,7 @@ await test('market panel: 지표 lists every index item in three groups and pick
 // 목록은 2026-12-10 사용자 요청으로 뺐다). 글을 누르면 그 아래에 본문을 펼치고(다시 누르면 접는다), 글 목록은 머리줄 오른쪽 · 맨 아래의
 // ‹ › 로 20건씩 쪽을 넘긴다. 종목 게시판은 지표 화면의 커뮤니티 버튼(openTalks)으로 열고 ← 로 돌아온다
 await test('rank panel: 커뮤니티 tab shows posts in the app — click expands the body, ‹ › page, a stock board from openTalks', () => {
-  const h = marketHarness(['talksHtml', 'talkKey', 'openTalks']);
+  const h = marketHarness(['talksHtml', 'talkKey', 'talkSrcOf', 'openTalks']);
   h.run("talkSrc = 'daum';"); // 종목 게시판의 기본은 네이버 — 이 시험은 다음 종목 게시판(네이버는 아래 시험)
   const loads = [];
   h.c.loadTalks = (code, page) => { loads.push(code); assert.equal(page, h.run('talkPage'), '지금 쪽을 받는다'); };
@@ -3929,8 +3930,8 @@ await test('rank panel: 커뮤니티 tab shows posts in the app — click expand
   assert.match(list(), /^<div class="hit rback" data-back="1"[^>]*>← <span class="hname">삼성전자 토론<\/span><\/div><div class="rtabs">/);
   assert.match(list(), /토론 글을 불러오는 중/);
   assert.deepEqual(loads, [undefined, undefined, '005930']);
-  assert.match(source, /if \(e\.target\.closest\('\[data-talks\]'\)\) \{[^}]*if \(item\) openTalks\(item\.symbol\.split\('\.'\)\[0\], item\.name\);/,
-    '지표 화면 버튼은 고른 종목의 코드 · 이름으로 연다');
+  assert.match(source, /if \(e\.target\.closest\('\[data-talks\]'\)\) \{[^}]*if \(item\) openTalks\(item\.symbol\.split\('\.'\)\[0\], item\.name, !isDomestic\(item\.symbol\)\);/,
+    '지표 화면 버튼은 고른 종목의 코드 · 이름으로 연다(국내가 아니면 미국 — StockTwits)');
   h.run(`rankCache.set('cm|005930', { at: Date.now(), d: { ok: true, posts: [{ id: '13580510', title: '덜 오르는 이유?', body: '본문', at: '2026-12-09 13:47' }] } });`);
   h.c.renderRank();
   assert.match(list(), /최신 글 · 다음 금융 · 거르지 않음 · 누르면 본문<span class="tpager">.*?<\/span><\/div><div class="hit rrow" data-talk="13580510"/);
@@ -3949,7 +3950,7 @@ await test('rank panel: 커뮤니티 tab shows posts in the app — click expand
 // 네이버 종목토론(2026-12-09 사용자 선택 — 커뮤니티의 기본) — 맨 위(종목 게시판은 ← 줄 아래) '네이버 | 다음' 으로 바꾸고, 네이버는
 // 쪽 번호 대신 앞 쪽 응답의 next 로 이어 받는다(이을 값이 없으면 › 를 끈다). 네이버 첫 화면은 인기 글 · 전체 게시판 최신 글
 await test('rank panel: 커뮤니티 defaults to 네이버 with a 네이버 | 다음 switch and pages by the previous page cursor', async () => {
-  const h = marketHarness(['talksHtml', 'talkKey', 'openTalks', 'loadTalks']);
+  const h = marketHarness(['talksHtml', 'talkKey', 'talkSrcOf', 'openTalks', 'loadTalks']);
   const asked = [];
   h.c.api.naverTalks = async (code, after) => {
     asked.push(['naver', code, after]);
@@ -4001,7 +4002,8 @@ await test('rank panel: 커뮤니티 defaults to 네이버 with a 네이버 | �
   click('[data-back]', {});
   await settle();
   assert.deepEqual(asked.splice(0), [['naver', undefined, undefined]]);
-  assert.match(list(), /^<div class="rtabs"><button data-tsrc="naver" class="on">네이버<\/button><button data-tsrc="daum">다음<\/button><\/div>/);
+  assert.match(list(), /^<div class="rtabs"><button data-tsrc="naver" class="on">네이버<\/button><button data-tsrc="daum">다음<\/button><button data-tsrc="st">StockTwits<\/button><\/div>/,
+    '첫 화면은 StockTwits 까지 셋');
   assert.ok(list().includes('<div class="hit rrow" data-talk="433570260" title="오늘.내일은 안오른다. — 누르면 본문 보기"><span class="rat">12/09 08:26</span>'
     + '<span class="tstock" data-tstock="000660" data-tname="SK하이닉스" title="누르면 SK하이닉스 토론 글">SK하이닉스</span><span class="hname">오늘.내일은 안오른다.</span></div>'),
     '인기 글 줄 — 시각 · 종목 이름(누르면 그 종목 글) · 제목');
@@ -4026,8 +4028,74 @@ await test('rank panel: 커뮤니티 defaults to 네이버 with a 네이버 | �
   click('[data-tsrc]', { tsrc: 'daum' });
   await settle();
   assert.deepEqual(asked.splice(0), [['daum', undefined, 1]]);
-  assert.match(list(), /^<div class="rtabs"><button data-tsrc="naver">네이버<\/button><button data-tsrc="daum" class="on">다음<\/button><\/div>/);
+  assert.match(list(), /^<div class="rtabs"><button data-tsrc="naver">네이버<\/button><button data-tsrc="daum" class="on">다음<\/button><button data-tsrc="st">StockTwits<\/button><\/div>/);
   assert.match(list(), /토론 게시판 최신 글 · 다음 금융/);
+});
+
+// StockTwits(2026-12-10 사용자 요청 — 미국 종목, 영어) — 커뮤니티 첫 화면의 세 번째 출처(지금 뜨는 종목들의 최신 글, 글 줄의 종목 기호를
+// 누르면 그 종목 글)이고, 미국 종목 지표의 커뮤니티 버튼도 StockTwits 로 연다. 미국 종목 게시판은 출처 전환이 없고, 국내 종목 게시판은
+// 네이버 · 다음만(StockTwits 를 고른 채면 네이버). 네이버처럼 앞 쪽 응답의 next 로 이어 받는다
+await test('rank panel: 커뮤니티 StockTwits — a third front-page source and the US stock board', async () => {
+  const h = marketHarness(['talksHtml', 'talkKey', 'talkSrcOf', 'openTalks', 'loadTalks']);
+  const asked = [];
+  h.c.api.stocktwitsTalks = async (code, after) => {
+    asked.push(['st', code, after]);
+    if (!code) {
+      return { ok: true, next: after ? null : '671280154',
+        posts: [{ id: after ? '671280100' : '671280401', title: after ? 'second page' : '$NVDA $AMD up', body: '$NVDA $AMD\nup', at: '2026-12-10 17:55',
+          name: 'NVDA', code: 'NVDA' }, { id: '671280300', title: 'btc', body: 'btc', at: '2026-12-10 17:50', name: 'x y', code: null }] };
+    }
+    return { ok: true, next: after ? null : '671268303', posts: [{ id: after ? '671268000' : '671280144', title: 'Just saying', body: 'Just\nsaying', at: '2026-12-10 10:50' }] };
+  };
+  h.c.api.naverTalks = async (code, after) => { asked.push(['naver', code, after]); return { ok: true, next: null, posts: [] }; };
+  h.c.api.talks = async (code, page) => { asked.push(['daum', code, page]); return { ok: true, posts: [] }; };
+  h.c.openRank = () => h.c.renderRank();
+  const list = () => h.elements.get('rankList').innerHTML;
+  const click = (sel, dataset) => h.c.rankClick({ closest: (s) => (s === sel ? { dataset } : null) });
+  const settle = () => new Promise((r) => { setTimeout(r, 0); });
+  h.c.setRankView('cm');
+  await settle();
+  asked.length = 0;
+  click('[data-tsrc]', { tsrc: 'st' });
+  await settle();
+  assert.equal(h.run('talkSrc'), 'st');
+  assert.deepEqual(asked.splice(0), [['st', undefined, undefined]], '첫 화면은 기호 없이');
+  assert.match(list(), /^<div class="rtabs"><button data-tsrc="naver">네이버<\/button><button data-tsrc="daum">다음<\/button><button data-tsrc="st" class="on">StockTwits<\/button><\/div>/);
+  assert.match(list(), /인기 종목 최신 글 · StockTwits · 영어 · 거르지 않음 · 누르면 본문/);
+  assert.ok(list().includes('<span class="tstock" data-tstock="NVDA" data-tname="NVDA" title="누르면 NVDA 토론 글">NVDA</span><span class="hname">$NVDA $AMD up</span>'),
+    '글 줄에 종목 기호(누르면 그 종목 글)');
+  assert.match(list(), /<span class="tstock">x y<\/span>/, '누를 기호가 없으면 이름만');
+  assert.ok(h.run("rankCache.has('cms')"), "캐시 열쇠는 'cms'");
+  click('[data-tpage]', { tpage: '1' });
+  await settle();
+  assert.deepEqual(asked.splice(0), [['st', undefined, '671280154']], '› 는 앞 쪽의 이을 값으로');
+  assert.match(list(), /data-talk="671280100"/);
+  // 종목 기호를 누르면 그 종목의 StockTwits 글 — 출처 전환 없이 ← 줄만
+  click('[data-tstock]', { tstock: 'NVDA', tname: 'NVDA' });
+  await settle();
+  assert.equal(h.run('JSON.stringify([rankView.group, talkPage])'), JSON.stringify([{ code: 'NVDA', name: 'NVDA', us: true }, 1]));
+  assert.deepEqual(asked.splice(0), [['st', 'NVDA', undefined]]);
+  assert.match(list(), /^<div class="hit rback" data-back="1"[^>]*>← <span class="hname">NVDA 토론<\/span><\/div><div class="qhint rnote tphead">최신 글 · StockTwits · 영어/,
+    '미국 종목 게시판은 출처 전환이 없다');
+  assert.ok(!list().includes('data-tsrc'));
+  click('[data-tpage]', { tpage: '1' });
+  await settle();
+  assert.deepEqual(asked.splice(0), [['st', 'NVDA', '671268303']]);
+  click('[data-back]', {});
+  assert.match(list(), /<button data-tsrc="st" class="on">StockTwits<\/button>.*data-talk="671280401"/, '← 는 StockTwits 첫 화면(받아 둔 1쪽)');
+  assert.deepEqual(asked, []);
+  // 미국 종목 지표의 커뮤니티 버튼 — StockTwits 종목 게시판
+  h.c.openTalks('AAPL', '애플', true);
+  await settle();
+  assert.equal(h.run('JSON.stringify(rankView.group)'), JSON.stringify({ code: 'AAPL', name: '애플', us: true }));
+  assert.deepEqual(asked.splice(0), [['st', 'AAPL', undefined]]);
+  assert.match(list(), /← <span class="hname">애플 토론<\/span><\/div><div class="qhint rnote tphead">최신 글 · StockTwits/);
+  // StockTwits 를 고른 채 국내 종목 게시판 — 네이버 · 다음만, 네이버로 받는다(StockTwits 에는 국내 종목이 없다)
+  h.c.openTalks('005930', '삼성전자');
+  await settle();
+  assert.deepEqual(asked.splice(0), [['naver', '005930', undefined]]);
+  assert.match(list(), /<div class="rtabs"><button data-tsrc="naver" class="on">네이버<\/button><button data-tsrc="daum">다음<\/button><\/div>/);
+  assert.equal(h.run('talkSrc'), 'st', '고른 출처는 그대로 — 첫 화면으로 나오면 StockTwits');
 });
 
 // 위험 · 자금 묶음의 줄에 마우스를 올리면 그 지표의 뜻과 읽는 법(MARKET_DESC, 2026-11-02 사용자 요청 "VIX · HY OAS 등 설명").

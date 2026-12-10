@@ -387,13 +387,15 @@ function marketHtml() {
 // 옮기지 않는다. 거르지 않는다. stale 이면 d 는 옆 쪽 것 — 새 쪽을 받는 동안 최신 글 줄만 흐리게 둔다(깜빡이지 않게).
 // 맨 위(종목 게시판은 ← 줄 아래) '네이버 | 다음' 으로 출처를 바꾼다(talkSrc — 기본 네이버, main 의 naver:talks · daum:talks). 네이버
 // 첫 화면 글 줄에는 종목 이름이 붙는다(국내 종목이면 누르면 그 종목 게시판 — data-tstock). 네이버는 쪽 수를 몰라 다음 쪽을 이을
-// 값(next)이 없으면 › 를 끈다.
+// 값(next)이 없으면 › 를 끈다. StockTwits(2026-12-10 — 미국 종목, 영어)는 첫 화면에서 세 번째 출처이고(지금 뜨는 종목들의 최신 글,
+// 글 줄의 종목 기호를 누르면 그 종목 글), 미국 종목 게시판(g.us)은 StockTwits 하나라 출처 전환이 없다. 국내 종목 게시판은 네이버 · 다음만.
 function talksHtml(d, g, page, stale) {
-  const naver = talkSrc === 'naver';
+  const src = talkSrcOf(g);
   const head = (g ? `<div class="hit rback" data-back="1" title="커뮤니티 첫 화면으로">← <span class="hname">${esc(g.name)} 토론</span></div>` : '')
-    + '<div class="rtabs">'
-    + [['naver', '네이버'], ['daum', '다음']].map(([s, label]) => `<button data-tsrc="${s}"${s === talkSrc ? ' class="on"' : ''}>${label}</button>`).join('')
-    + '</div>';
+    + (g && g.us ? '' : '<div class="rtabs">'
+      + [['naver', '네이버'], ['daum', '다음'], ...(g ? [] : [['st', 'StockTwits']])]
+        .map(([s, label]) => `<button data-tsrc="${s}"${s === src ? ' class="on"' : ''}>${label}</button>`).join('')
+      + '</div>');
   if (!d) return `${head}<div class="qhint">토론 글을 불러오는 중…</div>`;
   if (!d.ok) return `${head}<div class="qhint">토론 글을 불러오지 못했습니다 (${esc(d.error || '알 수 없는 오류')})</div>`;
   const pager = `<span class="tpager"><button data-tpage="-1" title="앞 쪽"${page > 1 ? '' : ' disabled'}>‹</button>${page}쪽`
@@ -406,14 +408,21 @@ function talksHtml(d, g, page, stale) {
   const hot = (d.hot || []).map((p) => row(p, false)).join('');
   const posts = (d.posts || []).map((p) => row(p, stale)).join('');
   const body = (hot ? `<div class="qhint rnote">인기 글 · 네이버 증권 · 누르면 본문, 종목 이름은 그 종목 글</div>${hot}` : '')
-    + (posts ? `<div class="qhint rnote tphead">${g ? '최신 글' : '토론 게시판 최신 글'} · ${naver ? '네이버 증권' : '다음 금융'} · 거르지 않음 · 누르면 본문${pager}</div>`
+    + (posts ? `<div class="qhint rnote tphead">${g ? '최신 글' : src === 'st' ? '인기 종목 최신 글' : '토론 게시판 최신 글'} · `
+      + `${src === 'st' ? 'StockTwits · 영어' : src === 'naver' ? '네이버 증권' : '다음 금융'} · 거르지 않음 · 누르면 본문${pager}</div>`
       + `${posts}<div class="tpfoot">${pager}</div>` : '');
   return head + (body || `<div class="qhint">토론 글이 없습니다</div>${page > 1 ? `<div class="tpfoot">${pager}</div>` : ''}`);
 }
 
-// 커뮤니티 캐시 · 화면의 열쇠 — 토론 게시판 1쪽 'cm', 종목 'cm|005930', 2쪽부터 '…|p2'. 네이버는 'cmn' · 'cmn|005930'(지금 출처 talkSrc)
-function talkKey(code, page) {
-  return `cm${talkSrc === 'naver' ? 'n' : ''}${code ? `|${code}` : ''}${page > 1 ? `|p${page}` : ''}`;
+// 지금 커뮤니티 화면의 출처 — 미국 종목 게시판은 StockTwits, 국내 종목 게시판은 네이버 · 다음(StockTwits 를 고른 채면 네이버), 첫 화면은 talkSrc
+function talkSrcOf(g) {
+  return g && g.us ? 'st' : g && talkSrc === 'st' ? 'naver' : talkSrc;
+}
+
+// 커뮤니티 캐시 · 화면의 열쇠 — 토론 게시판 1쪽 'cm', 종목 'cm|005930', 2쪽부터 '…|p2'. 네이버는 'cmn' · 'cmn|005930',
+// StockTwits 는 'cms' · 'cms|AAPL'(src — talkSrcOf)
+function talkKey(code, page, src = talkSrc) {
+  return `cm${src === 'st' ? 's' : src === 'naver' ? 'n' : ''}${code ? `|${code}` : ''}${page > 1 ? `|p${page}` : ''}`;
 }
 
 // 시장 · 탭 버튼과 목록을 지금 보는 것으로 그린다. 같은 목록이면 다시 쓰지 않는다(30초마다 다시 쓰면
@@ -431,17 +440,17 @@ function renderRank() {
     tabs.innerHTML = RANK_TABS[market]
       .map(([k, label]) => `<button data-kind="${k}"${k === kind ? ' class="on"' : ''}>${label}</button>`).join('');
   }
-  const key = mk ? 'mk' : cm ? talkKey(group && group.code, talkPage) : rankKey(rankView);
+  const key = mk ? 'mk' : cm ? talkKey(group && group.code, talkPage, talkSrcOf(group)) : rankKey(rankView);
   const hit = mk ? null : rankCache.get(key);
   // 커뮤니티 새 쪽을 받는 동안은 받아 둔 옆 쪽을 흐리게 보여 준다(talksHtml 의 stale)
-  const near = cm && !hit ? [talkPage - 1, talkPage + 1].map((p) => rankCache.get(talkKey(group && group.code, p)))
+  const near = cm && !hit ? [talkPage - 1, talkPage + 1].map((p) => rankCache.get(talkKey(group && group.code, p, talkSrcOf(group))))
     .find((x) => x && x.d && x.d.ok) : null;
   const html = mk ? marketHtml() : cm ? talksHtml(hit ? hit.d : near && near.d, group, talkPage, !!near)
     : (group ? rankBackHtml(kind, group) : '') + rankHtml(hit && hit.d, market, kind);
   const list = document.getElementById('rankList');
   rankShown = writeIfChanged(list, rankShown, key, html);
   if (!mk && (!hit || Date.now() - hit.at >= RANK_TTL)) {
-    if (cm) loadTalks(group ? group.code : undefined, talkPage);
+    if (cm) loadTalks(group ? group.code : undefined, talkPage, talkSrcOf(group));
     else loadRank(market, kind, group ? group.no : undefined);
   }
   if (mk && (!marketExtras || Date.now() - marketExtras.at >= RANK_TTL)) loadMarket();
@@ -479,15 +488,15 @@ function loadRank(market, kind, no) {
     () => { renderRank(); if (key === 'kr|search') renderSearchPopular(); });
 }
 
-// 커뮤니티 글 한 쪽을 받아 순위처럼 기억하고(rankCache 의 talkKey, 1분) 다시 그린다. 네이버는 앞 쪽 응답의 next 로
-// 이어 받는다 — 앞 쪽을 아직 못 받았으면 묻지 않는다(› 는 앞 쪽이 보일 때만 누를 수 있다).
-function loadTalks(code, page) {
-  const key = talkKey(code, page);
-  if (talkSrc === 'naver') {
-    const prev = page > 1 ? rankCache.get(talkKey(code, page - 1)) : null;
+// 커뮤니티 글 한 쪽을 받아 순위처럼 기억하고(rankCache 의 talkKey, 1분) 다시 그린다. 네이버 · StockTwits 는 앞 쪽 응답의
+// next 로 이어 받는다 — 앞 쪽을 아직 못 받았으면 묻지 않는다(› 는 앞 쪽이 보일 때만 누를 수 있다). src 는 talkSrcOf.
+function loadTalks(code, page, src = talkSrc) {
+  const key = talkKey(code, page, src);
+  if (src === 'st' || src === 'naver') {
+    const prev = page > 1 ? rankCache.get(talkKey(code, page - 1, src)) : null;
     const after = prev && prev.d && prev.d.ok ? prev.d.next : undefined;
     if (page > 1 && !after) return undefined;
-    return loadInto(rankCache, rankLoading, key, () => api.naverTalks(code, after), renderRank);
+    return loadInto(rankCache, rankLoading, key, () => (src === 'st' ? api.stocktwitsTalks(code, after) : api.naverTalks(code, after)), renderRank);
   }
   return loadInto(rankCache, rankLoading, key, () => api.talks(code, page), renderRank);
 }
@@ -515,9 +524,10 @@ function openRank() {
   renderRank();
 }
 
-// 지표 화면의 커뮤니티 버튼(2026-12-09 사용자 요청) — 순위 창을 커뮤니티 탭의 그 종목 게시판 1쪽으로 연다(← 는 커뮤니티 첫 화면)
-function openTalks(code, name) {
-  rankView = { market: 'cm', kind: null, group: { code, name } };
+// 지표 화면의 커뮤니티 버튼(2026-12-09 사용자 요청) — 순위 창을 커뮤니티 탭의 그 종목 게시판 1쪽으로 연다(← 는 커뮤니티 첫 화면).
+// us 면 미국 종목 — StockTwits(2026-12-10)
+function openTalks(code, name, us) {
+  rankView = { market: 'cm', kind: null, group: us ? { code, name, us: true } : { code, name } };
   talkPage = 1;
   talkOpen = null;
   openRank();
@@ -539,17 +549,17 @@ function rankClick(target) {
     select(pick.dataset.sym).catch(console.error);
     return;
   }
-  const ts = target.closest('[data-tstock]'); // 네이버 첫 화면 글 줄의 종목 이름 — 그 종목 게시판 글로(글 줄의 본문보다 먼저)
+  const ts = target.closest('[data-tstock]'); // 네이버 · StockTwits 첫 화면 글 줄의 종목 이름 — 그 종목 게시판 글로(글 줄의 본문보다 먼저)
   if (ts) {
-    rankView = { ...rankView, group: { code: ts.dataset.tstock, name: ts.dataset.tname } };
+    rankView = { ...rankView, group: { code: ts.dataset.tstock, name: ts.dataset.tname, ...(talkSrc === 'st' ? { us: true } : {}) } };
     talkPage = 1;
     talkOpen = null;
     renderRank();
     return;
   }
-  const tsrc = target.closest('[data-tsrc]'); // 커뮤니티의 출처(네이버 | 다음) — 1쪽부터
+  const tsrc = target.closest('[data-tsrc]'); // 커뮤니티의 출처(네이버 | 다음 | StockTwits) — 1쪽부터
   if (tsrc) {
-    talkSrc = tsrc.dataset.tsrc === 'daum' ? 'daum' : 'naver';
+    talkSrc = ['daum', 'st'].includes(tsrc.dataset.tsrc) ? tsrc.dataset.tsrc : 'naver';
     talkPage = 1;
     talkOpen = null;
     renderRank();

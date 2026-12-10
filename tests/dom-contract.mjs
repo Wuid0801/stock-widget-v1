@@ -207,7 +207,7 @@ check('지표 화면의 단락 사이에 점선이 있다', /\.metrics section \
   // 순위 창은 위쪽 ↻ 도 덮는다 — 제목 줄의 ─ 왼쪽에 ↻, 지금 보는 것을 다시 받고 받는 동안 꺼진 모양(2026-11-18 사용자 요청)
   check('순위 창 제목 줄에 ↻ — 지금 보는 순위 · 시장 지표 · 커뮤니티를 다시 받는다', /<button id="rankRefresh" title="지금 다시 받기">↻<\/button>\s*<button class="pmin"/.test(html)
     && /\.qbar > button:disabled, \.qbar > button:disabled:hover \{ opacity: \.35;/.test(html)
-    && /getElementById\('rankRefresh'\)\.onclick = \(\) => \{\s*const \{ market, kind, group \} = rankView;\s*if \(market === 'mk'\) loadMarket\(\);\s*else if \(market === 'cm'\) loadTalks\(group \? group\.code : undefined, talkPage\);\s*else loadRank\(market, kind, group \? group\.no : undefined\);\s*renderRank\(\);/.test(startSrc));
+    && /getElementById\('rankRefresh'\)\.onclick = \(\) => \{\s*const \{ market, kind, group \} = rankView;\s*if \(market === 'mk'\) loadMarket\(\);\s*else if \(market === 'cm'\) loadTalks\(group \? group\.code : undefined, talkPage, talkSrcOf\(group\)\);\s*else loadRank\(market, kind, group \? group\.no : undefined\);\s*renderRank\(\);/.test(startSrc));
   check('동종 업종 종목은 누를 수 있는 모양', /\.mxpeer \{ cursor: pointer; \}/.test(html));
   check('맨 위 ✕ 툴팁은 종료', /<button id="close" title="종료">✕<\/button>/.test(html));
   // 버튼은 글꼴을 물려받지 않는다 — 규칙마다 적다 빠뜨린 버튼(기간 탭 · 전체)이 브라우저 기본 글꼴이었다

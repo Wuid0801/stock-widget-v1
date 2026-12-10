@@ -259,9 +259,9 @@ function metricsHtml(item, d, q) {
     parts.push(sec('최근 뉴스 <span>(다음 뉴스)</span>', `<ul class="mxfil">${rows}</ul>`));
   }
 
-  // 커뮤니티(국내, 2026-12-09 사용자 요청) — 누르면 순위 창 커뮤니티 탭에 이 종목 토론 게시판(openTalks, 앱 안에서 읽는다)
-  if (kr) {
-    parts.push(sec('커뮤니티 <span>(다음 종목토론)</span>',
+  // 커뮤니티(국내, 2026-12-09 사용자 요청 · 미국은 StockTwits 2026-12-10) — 누르면 순위 창 커뮤니티 탭에 이 종목 토론 게시판(openTalks, 앱 안에서 읽는다)
+  if (kr || d.market === 'us') {
+    parts.push(sec(`커뮤니티 <span>(${kr ? '다음 종목토론' : 'StockTwits · 영어'})</span>`,
       `<button type="button" class="mxbtn" data-talks aria-label="${esc(item.name)} 토론 글 보기">토론 글 보기</button>`));
   }
 
