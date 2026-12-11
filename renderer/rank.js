@@ -42,7 +42,7 @@ function rankHtml(d, market, kind) {
   }).join('');
   const basis = kind === 'search' ? '네이버 인기 검색 순'
     : label ? '등락률 순 · 일반 주식만(ETF · ETN · 우선주 제외) · 거래대금 10억 원 이상'
-    : market === 'kr' ? '일반 주식만(ETF · ETN · 우선주 제외) · 거래대금 10억 원 이상 · 코스피 + 코스닥'
+    : market === 'kr' ? `일반 주식만(ETF · ETN · 우선주 제외)${kind === 'cap' ? '' : ' · 거래대금 10억 원 이상'} · 코스피 + 코스닥`
       : kind === 'cap' ? '일반 주식만 · 나스닥 + 뉴욕' : '일반 주식만 · 시총 3억 달러 이상 · 나스닥 + 뉴욕';
   const at = d.at ? Date.parse(d.at) : NaN;
   const when = Number.isFinite(at) ? `${stamp(at)} 기준 · ` : '';

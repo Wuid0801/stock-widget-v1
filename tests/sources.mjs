@@ -88,7 +88,7 @@ const GOOD = {
   '종목 지표 (미국 · ETF)': { us: { ok: true, valuation: [{}, {}, {}], quarters: { cols: Array(4).fill({}) } },
     etf: { ok: true, kind: 'etf', etf: { nav: 87025 } } },
   '일정 (실적 · 배당락)': { kr: { ok: true, events: [{ kind: 'ir', title: '실적 발표', date: '2026-10-30' }] }, us: { ok: true, events: [] } },
-  '시장 순위': { search: { ok: true, items: items(20) }, up: { ok: true, items: items(20) }, us: { ok: true, items: items(20) },
+  '시장 순위': { search: { ok: true, items: items(20) }, up: { ok: true, items: items(20) }, cap: { ok: true, items: items(20) }, us: { ok: true, items: items(20) },
     industry: { ok: true, groups: Array(20).fill({ no: 1 }) }, theme: { ok: true, groups: Array(20).fill({ no: 2 }) }, inside: { ok: true, items: items(3) } },
   '종목 검색': { kr: { ok: true, items: [{ symbol: '005930.KS' }] }, us: { ok: true, items: [{ symbol: 'NVDA' }] } },
   '업종': { kr: { ok: true, industry: '반도체와반도체장비' }, us: { ok: true, sector: 'Technology', industry: null } },

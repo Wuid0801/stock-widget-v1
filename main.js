@@ -1784,11 +1784,13 @@ ipcMain.handle('naver:events', async (_e, symbol) => {
 });
 
 // ---- 시장 순위(헤더의 순위 버튼이 여는 패널) ------------------------------------------
-// 국내: 인기 검색 · 급등 · 급락 · 거래대금(코스피 + 코스닥), 미국: 급등 · 급락 · 거래대금 · 시총 상위(나스닥 + 뉴욕).
+// 국내: 인기 검색 · 급등 · 급락 · 거래대금 · 시총 상위(코스피 + 코스닥, 시총 상위는 2026-12-11 사용자 요청),
+// 미국: 급등 · 급락 · 거래대금 · 시총 상위(나스닥 + 뉴욕).
 // 네이버 순위는 거르는 매개변수가 없고, 그대로 쓰면 잡음이 위를 차지한다(2026-10-16 국내 급등 20위 중 일반 주식은
 // 4개 — 나머지는 우선주 · 레버리지 ETN · ETF, 미국 급등 1위는 1달러 미만 종목, 국내 거래량 1위는 인버스 ETF). 그래서
 // 급등 · 급락 · 거래대금은 시장마다 100개를 받아 거른 뒤 합쳐 정렬하고 20개만 준다:
-//   국내 — 일반 주식만(stockEndType 'stock' 에 보통주 코드 끝 0: 우선주는 5 · 7 · K 로 끝난다) · 거래대금 10억 원 이상
+//   국내 — 일반 주식만(stockEndType 'stock' 에 보통주 코드 끝 0: 우선주는 5 · 7 · K 로 끝난다) · 거래대금 10억 원 이상(시총 상위는
+//          거래대금으로 거르지 않는다 — 장 열기 전 거래대금 0 이면 목록이 빈다)
 //   미국 — 일반 주식만 · 시총 3억 달러 이상(시총 상위는 시총으로 거를 것이 없다) · 야후 기호 꼴(BRK.B 처럼 . 이 있으면 뺀다)
 // 인기 검색은 사람들이 실제로 본 목록이라 거르지 않고 네이버 순서 그대로다. 미국 인기 검색은 네이버에 없다.
 // 국내 업종 · 테마(industry · theme)는 번호(no)가 없으면 묶음 순위, 있으면 그 묶음 안의 종목이다. 묶음 순위는 네이버의
@@ -1800,7 +1802,7 @@ const RANK_GROUP_MIN = 5;        // 이보다 적은 종목의 업종 · 테마�
 const RANK_KR_MIN_VALUE = 1e9;   // 거래대금 10억 원
 const RANK_US_MIN_CAP = 3e8;     // 시총 3억 달러
 const RANK_KINDS = {
-  kr: { search: null, up: 'up', down: 'down', value: 'priceTop', industry: 'industry', theme: 'theme' },
+  kr: { search: null, up: 'up', down: 'down', value: 'priceTop', cap: 'marketValue', industry: 'industry', theme: 'theme' },
   us: { up: 'up', down: 'down', value: 'priceTop', cap: 'marketValue' },
 };
 const RANK_SORT = {
@@ -1858,7 +1860,7 @@ ipcMain.handle('naver:rank', async (_e, req) => {
       .filter((i) => i && i.name && i.price != null && i.pct != null);
     const filtered = kind !== 'search';
     if (filtered) {
-      items = items.filter((i) => i.common && (market === 'kr' ? i.value >= RANK_KR_MIN_VALUE : kind === 'cap' || i.cap >= RANK_US_MIN_CAP));
+      items = items.filter((i) => i.common && (kind === 'cap' || (market === 'kr' ? i.value >= RANK_KR_MIN_VALUE : i.cap >= RANK_US_MIN_CAP)));
       items.sort(RANK_SORT[group ? 'up' : kind]); // 같은 값(상한가 30%)은 받은 순서(코스피 · 나스닥 먼저)
     }
     const at = items.map((i) => i.at).filter(Boolean).sort((a, b) => Date.parse(b) - Date.parse(a))[0] || null;

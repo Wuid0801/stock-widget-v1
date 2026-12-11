@@ -280,7 +280,7 @@ let metricsShown = { key: null, html: null }; // 지금 화면에 쓴 것(key �
 const METRICS_TTL = 60000;
 // 시장 순위 패널. 지금 보는 시장 · 탭은 저장하지 않는다(다시 켜면 국내 인기 검색).
 const RANK_TABS = {
-  kr: [['search', '인기 검색'], ['up', '급등'], ['down', '급락'], ['value', '거래대금'], ['industry', '업종'], ['theme', '테마']],
+  kr: [['search', '인기 검색'], ['up', '급등'], ['down', '급락'], ['value', '거래대금'], ['cap', '시총 상위'], ['industry', '업종'], ['theme', '테마']],
   us: [['up', '급등'], ['down', '급락'], ['value', '거래대금'], ['cap', '시총 상위']], // 미국 인기 검색은 네이버에 없다
 };
 // 패널의 지표 화면(시장 버튼 '지표', market 'mk') — 묶음과 줄 순서. 키는 INDICES 의 code 이고, 그 밖은 지표 화면만의 줄이다

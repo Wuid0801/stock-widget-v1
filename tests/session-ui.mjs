@@ -1936,6 +1936,9 @@ await test('rank: list shows rank, name with a check for watchlist stocks, price
     '기준 문구는 목록 맨 위 — 열자마자 보인다(스크롤해야 보이면 지난 장 순위인지 모른다)');
   assert.ok(html.indexOf('rnote') < html.indexOf('rrow'), '기준 문구가 첫 줄보다 위');
   assert.equal(run(`esc("L'Oreal & <b>")`), 'L&#39;Oreal &amp; &lt;b&gt;', '홑따옴표도 — 속성에 홑따옴표를 쓰는 곳이 생겨도 깨지지 않게');
+  const krCap = run("rankHtml(D, 'kr', 'cap')");
+  assert.match(krCap, /<span class="rval">1280\.3조<\/span>/, '국내 시총 상위도 시총');
+  assert.match(text(krCap), /기준 · 일반 주식만\(ETF · ETN · 우선주 제외\) · 코스피 \+ 코스닥1/, '국내 시총 상위는 거래대금으로 거르지 않는다');
   c.D = { ...KR_RANK, kind: 'search', filtered: false };
   assert.match(text(run("rankHtml(D, 'kr', 'search')")), /^[^가-힣]*기준 · 네이버 인기 검색 순1/);
 
@@ -1981,7 +1984,7 @@ await test('rank: market and tab switch fetch only what is shown, reuse it for a
   run('renderRank();');
   assert.deepEqual([...asked], ['kr/search'], '처음은 국내 인기 검색');
   assert.equal(list(), 'LOADING kr/search');
-  assert.match(tabs(), /<button data-kind="search" class="on">인기 검색<\/button><button data-kind="up">급등<\/button><button data-kind="down">급락<\/button><button data-kind="value">거래대금<\/button><button data-kind="industry">업종<\/button><button data-kind="theme">테마<\/button>/);
+  assert.match(tabs(), /<button data-kind="search" class="on">인기 검색<\/button><button data-kind="up">급등<\/button><button data-kind="down">급락<\/button><button data-kind="value">거래대금<\/button><button data-kind="cap">시총 상위<\/button><button data-kind="industry">업종<\/button><button data-kind="theme">테마<\/button>/);
   assert.match(elements.get('rankMarket').innerHTML, /<button data-market="kr" class="on">국내<\/button><button data-market="us">미국<\/button>/);
   run('renderRank();');
   assert.equal(asked.length, 1, '받는 중이면 또 묻지 않는다');
@@ -2012,10 +2015,16 @@ await test('rank: market and tab switch fetch only what is shown, reuse it for a
   replies.shift()({ ok: true, n: 4 });
   await settle();
   assert.equal(list(), 'kr/up:4');
+  // 그 시장에 없는 탭이면 첫 탭으로 — 위의 국내 인기 검색 → 미국 급등. 시총 상위는 두 시장에 다 있다(2026-12-11 국내에도)
   run("setRankView('us', 'cap'); setRankView('kr');");
-  assert.match(tabs(), /data-kind="search" class="on"/, '그 시장에 없는 탭(시총 상위)이면 첫 탭으로');
+  assert.equal(asked.at(-1), 'kr/cap', '시총 상위는 국내에도 있어 그대로');
+  assert.match(tabs(), /data-kind="cap" class="on"/);
+  replies.shift()({ ok: true, n: 5 });
+  await settle();
+  assert.equal(list(), 'kr/cap:5');
+  run("setRankView('kr', 'search');");
   assert.equal(list(), 'kr/search:1', '받아 둔 국내 인기 검색');
-  assert.equal(asked.length, 4);
+  assert.equal(asked.length, 5);
   const realNow = c.Date.now; // FixedDate 는 하네스끼리 같이 쓴다 — 끝에서 되돌린다
   c.Date.now = () => NOW + 61000; // 하네스 시각 + 61초
   run('renderRank();');

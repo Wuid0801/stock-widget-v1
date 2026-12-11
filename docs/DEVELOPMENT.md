@@ -591,6 +591,7 @@ Yahoo의 1D 봉은 20분 전에서 끊기므로, 장중에는 현재가를 끝�
 |---|---|---|---|
 | 국내 | 인기 검색 | `m.stock.naver.com/api/stocks/searchTop` 20개 | 거르지 않는다 — 사람들이 실제로 본 목록(우선주도 그대로), 네이버 순서 |
 | 국내 | 급등 · 급락 · 거래대금 | `/api/stocks/{up · down · priceTop}/{KOSPI · KOSDAQ}` 100개씩 | 일반 주식만(ETF · ETN · 우선주 제외) · 거래대금 10억 원 이상, 합쳐서 등락률 · 거래대금 순 |
+| 국내 | 시총 상위 | `/api/stocks/marketValue/{KOSPI · KOSDAQ}` 100개씩 | 일반 주식만(ETF · ETN · 우선주 제외), 거래대금으로는 거르지 않는다(장 열기 전 0 이면 목록이 빈다), 합쳐서 시총 순 — 2026-12-11 |
 | 국내 | 업종 · 테마 | `/api/stocks/{industry · theme}` 100개(업종 79 · 테마 264) | 5종목 이상 묶음만(`RANK_GROUP_MIN`), 묶음 등락률 순 20개 · 오른 · 내린 종목 수 |
 | 국내 | 업종 · 테마 안 | `/api/stocks/{industry · theme}/{번호}` 100개 | 급등과 같이 거르고 등락률 순(네이버는 테마 안을 등락률 순으로 주지 않는다) |
 | 미국 | 급등 · 급락 · 거래대금 | `api.stock.naver.com/stock/exchange/{NASDAQ · NYSE}/{up · down · priceTop}` 100개씩 | 일반 주식만 · 시총 3억 달러 이상 · 야후 기호 꼴, 합쳐서 정렬 |

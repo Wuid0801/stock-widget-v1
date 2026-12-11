@@ -341,6 +341,7 @@ export const CHECKS = [
       return {
         search: await h['naver:rank']({}, { market: 'kr', kind: 'search' }),
         up: await h['naver:rank']({}, { market: 'kr', kind: 'up' }),
+        cap: await h['naver:rank']({}, { market: 'kr', kind: 'cap' }),
         us: await h['naver:rank']({}, { market: 'us', kind: 'up' }),
         industry: await h['naver:rank']({}, { market: 'kr', kind: 'industry' }),
         theme,
@@ -348,7 +349,7 @@ export const CHECKS = [
       };
     },
     verify: (r) => [
-      ...['search', 'up', 'us'].flatMap((k) => [...okOf(r[k]).map((m) => `${k}: ${m}`),
+      ...['search', 'up', 'cap', 'us'].flatMap((k) => [...okOf(r[k]).map((m) => `${k}: ${m}`),
         ...need(r[k] && Array.isArray(r[k].items) && r[k].items.length >= 5
           && r[k].items.every((i) => i.symbol && i.name && pos(i.price) && num(i.pct)), `${k}: 종목이 5개 미만이거나 값이 빔`)]),
       ...['industry', 'theme'].flatMap((k) => [...okOf(r[k]).map((m) => `${k}: ${m}`),

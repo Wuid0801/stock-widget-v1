@@ -1,6 +1,6 @@
 // 시장 순위(naver:rank) — 앱을 띄우지 않고 가짜 electron 으로 main.js 의 핸들러를 부른다.
 //
-// 국내: 인기 검색 · 급등 · 급락 · 거래대금(코스피 + 코스닥) · 업종 · 테마, 미국: 급등 · 급락 · 거래대금 · 시총 상위(나스닥 + 뉴욕).
+// 국내: 인기 검색 · 급등 · 급락 · 거래대금 · 시총 상위(코스피 + 코스닥) · 업종 · 테마, 미국: 급등 · 급락 · 거래대금 · 시총 상위(나스닥 + 뉴욕).
 // 급등 · 급락 · 거래대금은 잡음을 거른다 — 국내는 일반 주식만(ETF · ETN · 우선주 제외) · 거래대금 10억 원 이상,
 // 미국은 일반 주식만 · 시총 3억 달러 이상. 응답은 2026-10-16 실측(tests/fixtures/naver-rank-20261016.json,
 // 목록마다 상위 50줄 · 쓰는 필드만)이다. 업종 · 테마는 2026-10-21 실측(tests/fixtures/naver-groups-20261021.json).
@@ -16,11 +16,11 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 const calls = [];
 let blocked = [];
-const KR_PATH = { up: 'up', down: 'down', priceTop: 'value' };
+const KR_PATH = { up: 'up', down: 'down', priceTop: 'value', marketValue: 'cap' };
 const US_PATH = { up: 'up', down: 'down', priceTop: 'value', marketValue: 'cap' };
 const route = (url) => {
   if (/m\.stock\.naver\.com\/api\/stocks\/searchTop\?/.test(url)) return FX.kr.search;
-  let m = /m\.stock\.naver\.com\/api\/stocks\/(up|down|priceTop)\/(KOSPI|KOSDAQ)\?/.exec(url);
+  let m = /m\.stock\.naver\.com\/api\/stocks\/(up|down|priceTop|marketValue)\/(KOSPI|KOSDAQ)\?/.exec(url);
   if (m) return FX.kr[KR_PATH[m[1]]][m[2]];
   m = /api\.stock\.naver\.com\/stock\/exchange\/(NASDAQ|NYSE)\/(up|down|priceTop|marketValue)\?/.exec(url);
   if (m) return FX.us[US_PATH[m[2]]][m[1]];
@@ -87,6 +87,24 @@ const asc = (xs) => xs.every((x, i) => i === 0 || xs[i - 1] <= x);
   check('거래대금 — KODEX 200 같은 ETF 는 뺀다', !value.items.some((i) => /KODEX|TIGER/.test(i.name)));
   check('거래대금 — 거래대금이 커도 우선주(삼성전자우 5,826억)는 뺀다', !value.items.some((i) => i.symbol === '005935.KS')
     && value.items.every((i) => /0.K[SQ]$/.test(i.symbol)));
+}
+
+// --- 2b. 국내 시총 상위 — 코스피 + 코스닥, 일반 주식만(2026-12-11). 실측 표본이 없어 거래대금 순위 줄(같은 모양)을 쓰고,
+// 장 열기 전처럼 거래대금이 0 인 줄을 하나 끼워 넣는다 — 시총 상위는 거래대금으로 거르지 않는다.
+{
+  const quiet = { ...FX.kr.value.KOSDAQ.stocks[0], itemCode: '123450', stockName: '거래없음', stockEndType: 'stock',
+    accumulatedTradingValueRaw: '0', marketValueRaw: '200000000000000' };
+  FX.kr.cap = { KOSPI: FX.kr.value.KOSPI, KOSDAQ: { stocks: [quiet, ...FX.kr.value.KOSDAQ.stocks] } };
+  calls.length = 0;
+  const cap = await rank('kr', 'cap');
+  delete FX.kr.cap;
+  check('코스피 · 코스닥 시총 순위를 100개씩 묻는다', calls.length === 2
+    && calls.some((c) => /\/marketValue\/KOSPI\?page=1&pageSize=100$/.test(c.url)) && calls.some((c) => /\/marketValue\/KOSDAQ\?page=1&pageSize=100$/.test(c.url)),
+    calls.map((c) => c.url).join(' '));
+  check('시총 큰 순 20개 — 삼성전자 · SK하이닉스', cap.ok && cap.items.length === 20 && desc(cap.items.map((i) => i.cap))
+    && same(cap.items.slice(0, 2).map((i) => i.symbol), ['005930.KS', '000660.KS']), cap.items && cap.items.map((i) => i.name).slice(0, 4).join(', '));
+  check('시총이 커도 우선주(삼성전자우 136조) · ETF 는 뺀다', cap.ok && !cap.items.some((i) => i.symbol === '005935.KS' || /KODEX|TIGER/.test(i.name)));
+  check('거래대금으로는 거르지 않는다(장 열기 전 거래대금 0)', cap.ok && cap.items.some((i) => i.symbol === '123450.KQ' && i.value === 0));
 }
 
 // --- 3. 미국 — 나스닥 + 뉴욕 ----------------------------------------------------------
@@ -176,7 +194,7 @@ const asc = (xs) => xs.every((x, i) => i === 0 || xs[i - 1] <= x);
   check('전부 실패하면 ok:false', d.ok === false && typeof d.error === 'string', JSON.stringify(d));
   blocked = [];
   calls.length = 0;
-  for (const [m, k] of [['us', 'search'], ['jp', 'up'], ['kr', 'cap'], ['kr', 'x'], [undefined, undefined], ['us', 'industry']]) {
+  for (const [m, k] of [['us', 'search'], ['jp', 'up'], ['kr', 'x'], [undefined, undefined], ['us', 'industry']]) {
     d = await rank(m, k);
     check(`${m}/${k} 는 ok:false`, d.ok === false);
   }
