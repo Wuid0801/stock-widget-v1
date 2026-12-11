@@ -3911,8 +3911,10 @@ await test('rank panel: 커뮤니티 tab shows posts in the app — click expand
   assert.ok(list().includes(`누르면 본문${pager1}</div><div class="hit rrow" data-talk="1180206"`), '머리줄 오른쪽');
   assert.ok(list().endsWith(`둘째 글</span></div><div class="tpfoot">${pager1}</div>`), '맨 아래');
   click('[data-talk]', { talk: '1180206' });
+  h.elements.get('rankList').scrollTop = 300; // 맨 아래 ‹ › 를 누르는 자리
   click('[data-tpage]', { tpage: '1' });
   assert.equal(h.run('talkPage'), 2);
+  assert.equal(h.elements.get('rankList').scrollTop, 300, '쪽을 넘겨도 스크롤은 그대로(2026-12-11 사용자 요청)');
   assert.equal(h.run('talkOpen'), null, '쪽을 넘기면 펼친 글을 접는다');
   assert.deepEqual(loads, [undefined, undefined], '받은 것이 없으면 그 쪽을 받는다');
   // 받는 동안은 앞 쪽을 흐리게 그대로(깜빡이지 않게) — 글 줄만 tstale, 쪽 번호는 새 쪽
@@ -3923,6 +3925,7 @@ await test('rank panel: 커뮤니티 tab shows posts in the app — click expand
     posts: [{ id: '1180180', title: '둘째 쪽 글', body: '본문 2', at: '2026-12-09 15:30' }] } });`);
   h.c.renderRank();
   assert.match(list(), /<div class="hit rrow" data-talk="1180180"/);
+  assert.equal(h.elements.get('rankList').scrollTop, 300, '새 쪽을 받아 다시 그려도 그대로');
   assert.match(list(), /<button data-tpage="-1" title="앞 쪽">‹<\/button>2쪽<button data-tpage="1" title="다음 쪽" disabled>›<\/button>/, '마지막 쪽에선 › 를 못 누른다');
   click('[data-tpage]', { tpage: '-1' });
   assert.equal(h.run('talkPage'), 1);
@@ -3937,6 +3940,7 @@ await test('rank panel: 커뮤니티 tab shows posts in the app — click expand
   assert.equal(h.run('JSON.stringify([rankView, talkPage, talkOpen])'),
     JSON.stringify([{ market: 'cm', kind: null, group: { code: '005930', name: '삼성전자' } }, 1, null]));
   assert.match(list(), /^<div class="hit rback" data-back="1"[^>]*>← <span class="hname">삼성전자 토론<\/span><\/div><div class="rtabs">/);
+  assert.equal(h.elements.get('rankList').scrollTop, 0, '다른 게시판(종목)으로 가면 맨 위부터');
   assert.match(list(), /토론 글을 불러오는 중/);
   assert.deepEqual(loads, [undefined, undefined, '005930']);
   assert.match(source, /if \(e\.target\.closest\('\[data-talks\]'\)\) \{[^}]*if \(item\) openTalks\(item\.symbol\.split\('\.'\)\[0\], item\.name, !isDomestic\(item\.symbol\)\);/,

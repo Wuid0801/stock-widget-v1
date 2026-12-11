@@ -448,7 +448,8 @@ function renderRank() {
   const html = mk ? marketHtml() : cm ? talksHtml(hit ? hit.d : near && near.d, group, talkPage, !!near)
     : (group ? rankBackHtml(kind, group) : '') + rankHtml(hit && hit.d, market, kind);
   const list = document.getElementById('rankList');
-  rankShown = writeIfChanged(list, rankShown, key, html);
+  // 커뮤니티는 쪽을 넘겨도 스크롤을 지킨다 — 맨 아래 ‹ › 를 이어 누를 수 있게(2026-12-11 사용자 요청). 쪽 번호를 뺀 열쇠로 견준다
+  rankShown = writeIfChanged(list, rankShown, cm ? talkKey(group && group.code, 1, talkSrcOf(group)) : key, html);
   if (!mk && (!hit || Date.now() - hit.at >= RANK_TTL)) {
     if (cm) loadTalks(group ? group.code : undefined, talkPage, talkSrcOf(group));
     else loadRank(market, kind, group ? group.no : undefined);
@@ -565,7 +566,7 @@ function rankClick(target) {
     renderRank();
     return;
   }
-  const tpage = target.closest('[data-tpage]'); // 커뮤니티 글 목록 쪽 넘기기(‹ ›) — 새 쪽은 맨 위부터(writeIfChanged)
+  const tpage = target.closest('[data-tpage]'); // 커뮤니티 글 목록 쪽 넘기기(‹ ›) — 스크롤은 그대로(renderRank)
   if (tpage) {
     talkPage = Math.max(1, talkPage + Number(tpage.dataset.tpage));
     talkOpen = null;
