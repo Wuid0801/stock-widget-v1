@@ -1796,7 +1796,8 @@ ipcMain.handle('naver:events', async (_e, symbol) => {
 // 국내 업종 · 테마(industry · theme)는 번호(no)가 없으면 묶음 순위, 있으면 그 묶음 안의 종목이다. 묶음 순위는 네이버의
 // 묶음 등락률 순이고 오른 · 내린 종목 수를 같이 준다 — 등락률은 평균이라 큰 종목 한두 개에 끌린다(2026-10-21
 // 생명과학도구및서비스 +3.80% 인데 오른 16 · 내린 21). 그래서 5종목 미만 묶음은 뺀다(2~3종목 테마가 상위를 차지했다).
-// 묶음 안의 종목은 급등처럼 거르고 등락률 순으로 줄 세운다 — 네이버는 테마 안을 등락률 순으로 주지 않는다.
+// 묶음 안의 종목은 일반 주식만 남기고 등락률 순으로 줄 세운다 — 네이버는 테마 안을 등락률 순으로 주지 않는다. 거래대금으로는
+// 거르지 않는다 — 리츠뿐인 부동산 업종(29종목, 09:39 최대 1.96억)이 통째로 비었다(2026-12-15 사용자 제보 · 결정).
 const RANK_LIMIT = 20;
 const RANK_GROUP_MIN = 5;        // 이보다 적은 종목의 업종 · 테마는 뺀다
 const RANK_KR_MIN_VALUE = 1e9;   // 거래대금 10억 원
@@ -1860,7 +1861,7 @@ ipcMain.handle('naver:rank', async (_e, req) => {
       .filter((i) => i && i.name && i.price != null && i.pct != null);
     const filtered = kind !== 'search';
     if (filtered) {
-      items = items.filter((i) => i.common && (kind === 'cap' || (market === 'kr' ? i.value >= RANK_KR_MIN_VALUE : i.cap >= RANK_US_MIN_CAP)));
+      items = items.filter((i) => i.common && (kind === 'cap' || group || (market === 'kr' ? i.value >= RANK_KR_MIN_VALUE : i.cap >= RANK_US_MIN_CAP)));
       items.sort(RANK_SORT[group ? 'up' : kind]); // 같은 값(상한가 30%)은 받은 순서(코스피 · 나스닥 먼저)
     }
     const at = items.map((i) => i.at).filter(Boolean).sort((a, b) => Date.parse(b) - Date.parse(a))[0] || null;

@@ -174,8 +174,10 @@ const asc = (xs) => xs.every((x, i) => i === 0 || xs[i - 1] <= x);
     calls.map((c) => c.url).join(' '));
   check('종목 줄은 순위 탭과 같은 모양', d.ok && d.items.length > 0 && same(Object.keys(d.items[0]), ['symbol', 'name', 'price', 'pct', 'value', 'cap', 'currency']),
     JSON.stringify(d.items[0]));
-  check('일반 주식만 · 거래대금 10억 원 이상 — 코넥스 · 우선주 · 거래가 적은 종목은 뺀다',
-    d.items.every((i) => /0\.K[SQ]$/.test(i.symbol) && i.value >= 1e9), d.items.map((i) => i.name).slice(0, 5).join(', '));
+  check('일반 주식만 — 코넥스 · 우선주는 뺀다', d.items.every((i) => /0\.K[SQ]$/.test(i.symbol)), d.items.map((i) => i.name).slice(0, 5).join(', '));
+  // 거래대금으로는 거르지 않는다 — 리츠뿐인 부동산 업종(29종목, 09:39 최대 1.96억)이 통째로 비었다(2026-12-15)
+  check('거래대금 10억 원 미만도 남긴다(아이언디바이스 0.97억)', d.items.some((i) => i.symbol === '464500.KQ' && i.value < 1e9),
+    d.items.filter((i) => i.value < 1e9).map((i) => i.name).join(', '));
   check('등락률 높은 순 20개까지', d.items.length === 20 && desc(d.items.map((i) => i.pct)));
   check('거른 목록 · 기준 시각', d.filtered === true && typeof d.at === 'string');
   const raw = GX['theme/536'].stocks.map((x) => Number(x.fluctuationsRatio));

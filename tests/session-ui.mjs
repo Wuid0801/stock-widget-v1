@@ -2052,7 +2052,7 @@ await test('rank groups: the industry/theme list shows rank, name, colored chang
   assert.match(run("rankHtml(D, 'kr', 'theme')"), /조건에 맞는 테마가 없습니다/);
   c.D = { ...KR_RANK, kind: 'industry' };
   assert.match(text(run("rankHtml(D, 'kr', 'industry')")),
-    /^10\/16 14:22 기준 · 등락률 순 · 일반 주식만\(ETF · ETN · 우선주 제외\) · 거래대금 10억 원 이상1/, '묶음 안의 종목 — 급등처럼 거른다');
+    /^10\/16 14:22 기준 · 등락률 순 · 일반 주식만\(ETF · ETN · 우선주 제외\)1/, '묶음 안의 종목 — 일반 주식만, 거래대금으로는 거르지 않는다(2026-12-15)');
 });
 
 await test('rank groups: clicking a group opens its stocks under a back row, back returns to the cached list, a stock click still picks it, and switching tabs leaves the group', async () => {
