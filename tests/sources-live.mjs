@@ -217,7 +217,7 @@ export const CHECKS = [
       ...series(r.futMax, '^KS200F 전체(월봉)', 60, 40), ...yahooCalled(calls)],
   },
   {
-    name: '종목 지표 (국내)', source: '네이버 종목 상세 · 매매동향 · 분기 실적, WiseReport 주주, 다음 거래원 · 다음 금융 종목 정보',
+    name: '종목 지표 (국내)', source: '네이버 종목 상세 · 매매동향 · 분기 실적, WiseReport 주주, 다음 거래원, 신한 기관 세부 · 다음 금융 종목 정보',
     call: (h) => h['naver:detail']({}, '005930.KS'),
     verify: (r) => [...okOf(r), ...(r && r.ok ? [
       ...need(r.today && num(r.today.volume), '오늘 거래량 없음'),
@@ -229,6 +229,8 @@ export const CHECKS = [
       // 거래원(다음 금융, 2026-10-30) — 장 전에도 오늘(또는 마지막 거래일) 목록이 오는지는 아직 모른다
       ...need(r.traders && Array.isArray(r.traders.buy) && r.traders.buy.length >= 5 && Array.isArray(r.traders.sell) && r.traders.sell.length >= 5
         && r.traders.buy.every((t) => t.name && pos(t.volume)), '거래원(다음 금융)이 5개사 미만'),
+      // 기관 세부(신한 1206.jsp, 2026-12-15) — 옛 HTML 이라 모양이 바뀌면 여기서 먼저 보인다
+      ...need(Array.isArray(r.inst) && r.inst.length >= 20 && r.inst.every((x) => /^\d{8}$/.test(x.date) && num(x.fin)), '기관 세부(신한)가 20일 미만'),
       // 다음 금융 종목 정보(2026-11-24) — 회사 개요 · 업종 · 추정 실적 · 재무 · 공시 요약 · 뉴스
       ...need(r.daum && r.daum.company && r.daum.company.summary, '회사 개요(다음 금융)가 없음'),
       ...need(r.daum && r.daum.sector && r.daum.sector.name && pos(r.daum.sector.rank), '업종(다음 금융)이 없음'),

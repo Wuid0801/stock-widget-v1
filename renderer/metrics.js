@@ -164,18 +164,25 @@ function metricsHtml(item, d, q) {
   const tech = techHtml(item);
   if (tech) parts.push(sec('기법 점검 <span>(참고용)</span>', tech));
 
-  // 투자자별 순매수 — 5일 · 20일 합과 최근 10일(최근이 위)
+  // 투자자별 순매수 — 5일 · 20일 합과 최근 10일(최근이 위). 기관 세부(신한, 2026-12-15)도 같은 모양
+  const flowTable = (list, cols) => {
+    const sum = (n, k) => list.slice(0, n).reduce((a, r) => a + (r[k] || 0), 0);
+    const sums = [5, 20].filter((n) => list.length >= n)
+      .map((n) => `<tr class="sum"><td>${n}일</td>${cols.map(([k]) => cell(sum(n, k))).join('')}</tr>`).join('');
+    const rows = list.slice(0, 10).map((r) => `<tr class="day"><td>${mmdd(r.date)}</td>${cols.map(([k]) => cell(r[k])).join('')}</tr>`).join('');
+    return `<table class="mxt"><tr><th></th>${cols.map(([, h]) => `<th>${h}</th>`).join('')}</tr>${sums}${rows}</table>`;
+  };
   if (d.trend && d.trend.length) {
-    const keys = ['foreign', 'organ', 'individual'];
-    const sum = (n, k) => d.trend.slice(0, n).reduce((a, r) => a + (r[k] || 0), 0);
-    const sums = [5, 20].filter((n) => d.trend.length >= n)
-      .map((n) => `<tr class="sum"><td>${n}일</td>${keys.map((k) => cell(sum(n, k))).join('')}</tr>`).join('');
-    const rows = d.trend.slice(0, 10).map((r) => `<tr class="day"><td>${mmdd(r.date)}</td>${keys.map((k) => cell(r[k])).join('')}</tr>`).join('');
     parts.push(sec('투자자별 순매수 <span>(주, KRX)</span>',
       `<button type="button" class="mxbtn" data-stock-flow aria-label="${esc(item.name)} 투자자별 수급 차트 보기">수급 차트 보기</button>`
-      + `<table class="mxt"><tr><th></th><th>외국인</th><th>기관</th><th>개인</th></tr>${sums}${rows}</table>`));
+      + flowTable(d.trend, [['foreign', '외국인'], ['organ', '기관'], ['individual', '개인']])));
   } else if (!kr) {
     parts.push(sec('투자자별 순매수', '<p class="mxmute">투자자별 매매동향은 국내 종목만 있습니다</p>'));
+  }
+  if (d.inst && d.inst.length) {
+    parts.push(sec('기관 세부 <span>(주, 신한투자증권)</span>',
+      flowTable(d.inst, [['fin', '금융투자'], ['trust', '투신'], ['pension', '연기금'], ['etc', '기타']])
+      + '<p class="mxmute">은행 · 보험 · 사모 등은 빠져 셋을 더해도 기관과 다릅니다 · 기타는 기관 밖(기타법인 등)</p>'));
   }
 
   // 거래원(다음 금융, 2026-10-30) — 오늘 매도 · 매수 상위 10개사를 같은 순위끼리 한 줄에. 종목의 장중 투자자별 수급은 무료 출처에 없어

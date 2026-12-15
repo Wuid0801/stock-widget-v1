@@ -62,6 +62,7 @@ const GOOD = {
     quarters: { cols: Array(5).fill({}) }, holders: { rows: [{ name: '삼성생명보험', pct: 8.5 }] }, consensus: { target: 495227 },
     traders: { date: '20261030', buy: Array(10).fill({ name: '한국증권', volume: 1718002, foreign: false }),
       sell: Array(10).fill({ name: 'BNK증권', volume: 1535498, foreign: false }), foreignBuy: 790499, foreignSell: 999036 },
+    inst: Array(20).fill({ date: '20261215', fin: 1588694, trust: -34783, pension: -27788, etc: -224345 }),
     daum: { company: { summary: '동사는' }, sector: { name: '반도체와반도체장비', rank: 1 }, estimate: { eps: 45565 }, finance: { '26.09': {}, '26.06': {} },
       notices: [{ line: '2026년 3분기 · 매출 195.3조원' }], news: [{ id: '20261124131932192' }] } },
   '관심종목 위험 상태 · 52주': { ok: true, items: Object.fromEntries(['005930', '000660', '069500'].map((c) => [c,

@@ -1761,6 +1761,25 @@ await test('metrics: brokers — today\'s top sellers and buyers side by side, f
   assert.doesNotMatch(text(html({ ...T, foreignBuy: null })), /외국계 매수/, '합이 없으면 그 줄은 없다');
 });
 
+// 기관 세부(신한 1206.jsp, 2026-12-15 사용자 요청) — 네이버 매매동향의 기관 한 덩어리를 금융투자 · 투신 · 연기금 · 기타로. 표 모양은
+// 투자자별 순매수와 같은 코드(flowTable)라 5일 · 20일 합과 최근 10일.
+await test('metrics: institution breakdown — same table shape as the investor table, a note on what it leaves out; no section without data', () => {
+  const { c, run } = harness(METRICS_FNS);
+  run(helpers());
+  run("quotes['005930.KS'] = { price: 219000, currency: 'KRW' };");
+  const inst = Array.from({ length: 20 }, (_, i) => ({ date: `202612${String(15 - (i % 10)).padStart(2, '0')}`, fin: i < 5 ? 100000 : -10000, trust: -20000, pension: 0, etc: 5000 }));
+  const html = (v) => { c.D = { ...KR_DETAIL, inst: v }; return run("metricsHtml({ symbol: '005930.KS', name: '삼성전자' }, D, quotes['005930.KS'])"); };
+  const h = html(inst);
+  assert.match(h, /<h5>기관 세부 <span>\(주, 신한투자증권\)<\/span><\/h5><table class="mxt"><tr><th><\/th><th>금융투자<\/th><th>투신<\/th><th>연기금<\/th><th>기타<\/th><\/tr>/);
+  // 금융투자 10만 × 5 = +50만, 20일 = +50만 − 1만 × 15 = +35만. 투신 −2만 × 5 = −10만
+  assert.match(h, /<td>5일<\/td><td style="color:#e24b4a">\+50만<\/td><td style="color:#185fa5">-10만<\/td><td style="color:--flat">0<\/td>/, '5일 합');
+  assert.match(h, /<td>20일<\/td><td style="color:#e24b4a">\+35만<\/td>/, '20일 합');
+  assert.equal((h.match(/<tr class="day">/g) || []).length, 20, '날짜별은 두 표 모두 최근 10일');
+  assert.match(text(h), /은행 · 보험 · 사모 등은 빠져 셋을 더해도 기관과 다릅니다 · 기타는 기관 밖\(기타법인 등\)/, '빠진 것을 적는다');
+  assert.ok(h.indexOf('투자자별 순매수') < h.indexOf('기관 세부') && h.indexOf('기관 세부') < h.indexOf('<h5>실적'), '매매동향 다음, 실적 앞');
+  assert.doesNotMatch(html(null), /기관 세부/, '없으면(미국 · 실패 · 없는 코드) 단락이 없다');
+});
+
 // 최근 공시(국내, 2026-11-17 사용자 요청) — 다음 금융의 DART 목록 10건(main 의 recentFilings, tests/detail.mjs 9번). 줄을 누르면 DART 원문
 await test('metrics: recent filings — date and title per line after earnings, title escaped, receipt number for DART; no section without data', () => {
   const { c, run } = harness(METRICS_FNS);

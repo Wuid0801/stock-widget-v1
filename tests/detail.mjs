@@ -34,6 +34,8 @@ const route = (url) => {
   if (m) return TRADERS[m[1]];
   m = /finance\.daum\.net\/api\/home\/dart-filings\?code=(\w+)$/.exec(url);
   if (m) return FILINGS[m[1]] && { code: m[1], rows: FILINGS[m[1]] };
+  m = /^https:\/\/open\.shinhansec\.com\/goodicyber\/mk\/1206\.jsp\?code=(\w+)$/.exec(url);
+  if (m) return INST[m[1]];
   for (const [part, body] of Object.entries(DAUM)) if (url.includes(part)) return typeof body === 'function' ? body(url) : body;
   return undefined;
 };
@@ -51,6 +53,23 @@ const TRADERS = {
       foreignInvestorAskBidSum: 790499 },
     ASK: { data: [trader('BNK증권', 1670805, 1535498), trader('골드만', 458984, 999036, true), trader('한화투자', 996251, 0)],
       foreignInvestorAskBidSum: 999036 } },
+};
+// 기관 세부(신한 1206.jsp, 2026-12-15) — 브라우저에서 본 삼성전자 페이지의 모양: 겹친 표 안에 두 줄짜리 머리(기관 7칸) 뒤로
+// 날짜 · 개인 · 외국인계 · 기관계 · 증권 · 투신 · 은행 · 종금 · 보험 · 기금 · 기타 11칸, 숫자는 font 두 겹. 줄은 둘만 남겼다.
+// 없는 코드(069500 자리에 둔다 — 실제로는 999999)는 머리만 있고 줄이 없다.
+const instRow = (date, ...nums) => `<tr>\n  <td height="24" align="center" bgcolor="#FFFFFF"><font color="#333333" class="content3">${date}</font></td>`
+  + nums.map((v) => `\n  <td align="right" bgcolor="#FFFFFF"><font color="#FF3300" class="content3"><font color="#FF0000">${v}</font></font></td>`).join('') + '\n</tr>';
+const instPage = (rows) => '<table><tr><td><table width="100%">'
+  + '<tr align="center" bgcolor="#EEECE3"><td height="24" rowspan="2"><font color="#000000">날짜</font></td><td rowspan="2">개인</td>'
+  + '<td rowspan="2">외국인계</td><td colspan="7">기관</td><td rowspan="2">기타</td></tr>'
+  + '<tr align="center" bgcolor="#999999"><td>기관계</td><td>증권</td><td>투신</td><td>은행</td><td>종금</td><td>보험</td><td>기금</td></tr>'
+  + rows.join('') + '</table></td></tr></table>';
+const INST = {
+  '005930': instPage([
+    instRow('2026/12/15', '3,807,327', '-4,596,487', '923,334', '1,588,694', '-34,783', '-603', '800', '3,274', '-27,788', '-224,345'),
+    instRow('2026/12/14', '3,321,284', '-5,398,348', '2,002,468', '1,603,168', '27,446', '1,490', '-238', '-7,575', '477,152', '65,340'),
+  ]),
+  '069500': instPage([]),
 };
 const fakeFetch = async (url, opt = {}) => {
   url = String(url);
@@ -82,9 +101,14 @@ const detail = (symbol) => handlers['naver:detail']({}, symbol);
   const d = await detail('005930.KS');
   check('성공', d.ok === true, d.error);
   check('국내 · 주식', d.market === 'kr' && d.kind === 'stock');
-  check('열세 군데를 묻는다(종목 상세 · 매매동향 · 분기 실적 · KRX 실시간 · 기업정보 · 다음 거래원 · 다음 공시 목록 · 다음 금융 종목 정보 여섯 — '
+  check('열네 군데를 묻는다(종목 상세 · 매매동향 · 분기 실적 · KRX 실시간 · 기업정보 · 다음 거래원 · 신한 기관 세부 · 다음 공시 목록 · 다음 금융 종목 정보 여섯 — '
     + '시세 요약 · 재무 · 추정 실적 · 회사 · 뉴스 · 공시 목록 — 10번), 모두 시간 제한을 건다',
-    calls.length === 13 && calls.every((c) => c.signal), calls.map((c) => c.url).join('\n'));
+    calls.length === 14 && calls.every((c) => c.signal), calls.map((c) => c.url).join('\n'));
+  // 기관 세부(2026-12-15 사용자 요청) — 네이버 · 다음 매매동향은 기관이 한 덩어리라 증권(금융투자) · 투신 · 기금(연기금) · 기타를 신한에서
+  check('기관 세부 — 신한 1206.jsp 의 날짜 줄마다 증권 · 투신 · 기금 · 기타(주), 최근이 먼저', same(d.inst, [
+    { date: '20261215', fin: 1588694, trust: -34783, pension: -27788, etc: -224345 },
+    { date: '20261214', fin: 1603168, trust: 27446, pension: 477152, etc: 65340 },
+  ]), JSON.stringify(d.inst));
   // 거래원(2026-10-30 사용자 요청) — 종목의 장중 투자자별 수급은 무료 출처에 없어 외국계 창구로 외국인 매매를 어림한다
   const daum = calls.find((c) => c.url.includes('finance.daum.net/api/trader'));
   check('거래원은 다음 금융 — 오늘 매수 · 매도 상위 10개사, 브라우저처럼 Referer', daum?.url === 'https://finance.daum.net/api/trader/ranks?'
@@ -145,6 +169,7 @@ const detail = (symbol) => handlers['naver:detail']({}, symbol);
   check('ETF 는 동종 업종을 비운다', d.peers.length === 0, JSON.stringify(d.peers));
   check('매매동향은 ETF 도 있다', d.trend.length === 20);
   check('ETF 는 주주 구성이 없다(기업정보가 ETF 페이지로 넘긴다)', d.holders === null, JSON.stringify(d.holders));
+  check('기관 세부 페이지에 날짜 줄이 없으면(없는 코드) null', d.inst === null, JSON.stringify(d.inst));
 }
 
 // --- 3. 미국 주식(AAPL) ---------------------------------------------------------------
@@ -195,10 +220,14 @@ const detail = (symbol) => handlers['naver:detail']({}, symbol);
   blocked = ['finance.daum.net'];
   d = await detail('005930.KS');
   check('거래원이 실패하면 그 칸만 비운다', d.ok && d.traders === null && d.trend.length === 20, JSON.stringify(d.traders));
+  blocked = ['shinhansec.com'];
+  d = await detail('005930.KS');
+  check('기관 세부가 실패하면 그 칸만 비운다', d.ok && d.inst === null && d.trend.length === 20, JSON.stringify(d.inst));
   blocked = [];
   calls.length = 0;
   d = await detail('AAPL');
-  check('미국 종목은 거래원을 묻지 않는다(국내만)', d.ok && !calls.some((c) => c.url.includes('daum')) && !d.traders, calls.map((c) => c.url).join(' '));
+  check('미국 종목은 거래원 · 기관 세부를 묻지 않는다(국내만)', d.ok && !calls.some((c) => /daum|shinhansec/.test(c.url)) && !d.traders && !d.inst,
+    calls.map((c) => c.url).join(' '));
   blocked = ['naver.com'];
   d = await detail('005930.KS');
   // 기업정보(wisereport.co.kr)는 막히지 않았지만 주주 구성만으로는 지표 화면이 되지 않는다

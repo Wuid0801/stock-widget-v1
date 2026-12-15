@@ -1270,6 +1270,28 @@ async function krTraders(code) {
   }
 }
 
+// 기관 세부(국내, 지표 보기 — 2026-12-15 사용자 요청) — 신한투자증권의 매경 증권센터 종목별 투자자 동향(1206.jsp, 주식 · ETF).
+// 네이버 · 다음 매매동향은 기관을 한 덩어리로만 줘서 증권(금융투자) · 투신 · 기금(연기금) · 기타를 여기서 뽑는다(주, 최근 40여 거래일).
+// 칸: 날짜 · 개인 · 외국인계 · 기관계 · 증권 · 투신 · 은행 · 종금 · 보험 · 기금 · 기타(2026-12-15 브라우저 확인). 사모 · 기타금융 칸은 없어
+// 세부를 더해도 기관계와 다르다. JSON 이 없는 옛 HTML 이라 모양이 바뀌거나 없는 코드면 null(그 단락만 빠진다). 페이지는 EUC-KR 이지만
+// 읽는 칸(날짜 · 숫자)은 ASCII 라 text() 로 깨지지 않는다(한글 제목만 깨진다).
+function parseInstFlow(html) {
+  const rows = [...html.matchAll(/<tr[^>]*>((?:(?!<tr)[\s\S])*?)<\/tr>/g)] // 안쪽 줄만 — 표가 겹겹이라
+    .map(([, tr]) => [...tr.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((m) => htmlText(m[1])))
+    .filter((c) => c.length === 11 && /^\d{4}\/\d{2}\/\d{2}$/.test(c[0]))
+    .map((c) => ({ date: c[0].replace(/\//g, ''), fin: detailNum(c[4]), trust: detailNum(c[5]), pension: detailNum(c[9]), etc: detailNum(c[10]) }));
+  return rows.length ? rows : null;
+}
+async function krInstFlow(code) {
+  try {
+    const res = await netFetch(`https://open.shinhansec.com/goodicyber/mk/1206.jsp?code=${code}`, { headers: { 'User-Agent': 'Mozilla/5.0' } });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return parseInstFlow(await res.text());
+  } catch {
+    return null;
+  }
+}
+
 // 네이버 종목 매매동향 한 줄 → { date, foreign, organ, individual, foreignRatio }(주) — 지표 보기(20일)와 수급 차트의 긴 이력(stock:flowHistory)
 const naverTrendRow = (r) => ({
   date: String(r?.bizdate), foreign: detailNum(r?.foreignerPureBuyQuant), organ: detailNum(r?.organPureBuyQuant),
@@ -1557,6 +1579,7 @@ async function krDetail(code) {
   // 주주 구성 · 거래원은 따로 받는다 — 이것만으로는 지표 화면이 되지 않아 '전부 실패' 판정(settleAll)에 넣지 않는다
   const holders = krHolders(code);
   const traders = krTraders(code);
+  const inst = krInstFlow(code); // 기관 세부(신한) — 실패하면 null
   const filings = daumFilings(code); // 최근 공시 — 실패하면 null(그 단락만 빠진다)
   const daum = daumDetail(code).catch(() => null); // 다음 금융 부분(회사 개요 · 업종 · 재무 · 뉴스 …) — 실패하면 null
   const [I, trend, quarter, rt] = await settleAll([
@@ -1598,6 +1621,7 @@ async function krDetail(code) {
     } : null,
     holders: await holders,
     traders: await traders,
+    inst: await inst,
     filings: recentFilings(await filings),
     daum: await daum,
   };
