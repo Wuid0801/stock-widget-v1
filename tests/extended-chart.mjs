@@ -357,6 +357,21 @@ const krxPathOf = (u) => u.replace('https://api.stock.naver.com/chart/domestic/'
   check('1W 는 최근 다섯 거래일(오늘 포함)의 정규장 30분봉', r.realtime === true && same(r.times.map(md), ['10-21 09:00', '10-21 15:30',
     '10-22 09:00', '10-22 15:30', '10-23 09:00', '10-23 15:30', '10-26 09:00', '10-26 15:30', '10-27 09:00', '10-27 09:30']), weekRuns(r));
   check('1W 는 야후를 묻지 않는다', !yahooCalls.some((u) => u.includes('011170')), yahooCalls.join(' '));
+  // 시간외를 켜면: 15:40 · 15:50 애프터가 30분 칸으로 15:30 에 묶여 정규장 종가 봉(15:30)과 겹친다 — 버리지 않고 16:00 칸에
+  // 합친다(2026-12-15 점검 — 전에는 버려져 애프터가 날마다 16:00 부터였고 그 거래량이 빠졌다)
+  naverCalls.length = 0;
+  naverReply = (url) => (/NXT\/item\/011170\/minute\?startDateTime=202610261530/.test(url)
+    ? [minute('2026-10-26T15:40', 96, 40), minute('2026-10-26T15:50', 97, 5), minute('2026-10-26T16:05', 98, 7)] : []);
+  r = await oneWeek('011170.KS');
+  const at = (label) => r.times.findIndex((t) => md(t) === label);
+  const close = at('10-26 15:30');
+  const after = at('10-26 16:00');
+  check('1W 시간외: 15:30 칸은 정규장 종가 봉 그대로', close >= 0 && r.ext[close] === null && r.volumes[close] === 1000 && r.closes[close] === 95,
+    weekRuns(r));
+  check('1W 시간외: 15:40 · 15:50 애프터는 16:00 칸에 합친다(시가는 15:40, 종가는 16:05, 거래량은 합)', after === close + 1
+    && r.ext[after] === 'after' && same([r.opens[after], r.highs[after], r.lows[after], r.closes[after], r.volumes[after]], [96, 98, 96, 98, 52]),
+  JSON.stringify([r.opens[after], r.highs[after], r.lows[after], r.closes[after], r.volumes[after]]));
+  naverReply = () => [];
 
   // 코스피 지수: 15:32 봉이 공식 종가 — 15:30 칸의 종가가 된다
   krxCalls.length = 0;

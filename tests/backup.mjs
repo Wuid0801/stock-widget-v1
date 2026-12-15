@@ -27,9 +27,11 @@ const data = {
 // conf 는 set 을 부를 때마다 파일 전체를 읽고 다시 쓴다 — 부른 횟수(writes)가 곧 파일 쓰기 횟수다
 const sets = [];
 let writes = 0;
+let failWrite = null; // 쓰기 오류(디스크 꽉 참 · 파일 잠김) — 2b
 class FakeStore {
   get(k) { return JSON.parse(JSON.stringify(data[k] ?? null)); }
   set(k, v) {
+    if (failWrite) throw failWrite;
     writes++;
     for (const [a, b] of Object.entries(typeof k === 'object' ? k : { [k]: v })) { sets.push(a); data[a] = b; }
   }
@@ -135,6 +137,12 @@ const file = (name, body) => { const f = path.join(dir, name); fs.writeFileSync(
   await handlers['state:set']({}, { nope: 1 });
   await handlers['state:set']({}, null);
   check('쓸 것이 없으면 쓰지 않는다', writes === 0, `${writes}번`);
+  // 쓰기 실패는 { ok: false } 로 렌더러에 알린다 — 전에는 거절된 약속을 아무도 받지 않아 저장된 것처럼 보였다(2026-12-15 점검)
+  check('저장되면 ok', (await handlers['state:set']({}, { theme: 'light' }))?.ok === true);
+  failWrite = new Error('EBUSY: resource busy or locked');
+  const r = await handlers['state:set']({}, { theme: 'dark' });
+  failWrite = null;
+  check('쓰기 실패는 ok:false 와 이유', r?.ok === false && /EBUSY/.test(r.error), JSON.stringify(r));
 }
 
 // --- 3. 취소 · 잘못된 파일 ------------------------------------------------------------------

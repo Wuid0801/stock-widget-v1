@@ -19,7 +19,17 @@ const save = () => stateLoaded && api.setState({
   candleVenue: state.candleVenue,
   alwaysOnTop: state.alwaysOnTop,
   listGroup: state.listGroup,
-});
+}).then(saved);
+// 저장 실패는 Windows 알림으로 한 번만 — ↑↓ 를 누르고 있으면 초당 30번 저장한다. 다시 저장되면 다음 실패를 또 알린다(2026-12-15 점검)
+let saveFailed = false;
+function saved(r) {
+  if (r && r.ok === false) {
+    if (!saveFailed) api.notify({ title: '설정을 저장하지 못했습니다', body: `${r.error}\n바꾼 관심종목 · 보유 · 목표가가 다시 켜면 사라질 수 있습니다` });
+    saveFailed = true;
+  } else {
+    saveFailed = false;
+  }
+}
 
 // 저장된 선택이 관심종목도 지수도 아니면 첫 관심종목. 관심종목이 비어 있으면 null —
 // undefined 를 그대로 저장하면 electron-store 가 거부한다.

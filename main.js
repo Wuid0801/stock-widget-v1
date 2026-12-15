@@ -217,7 +217,8 @@ function createWindow() {
   const saveBounds = () => {
     if (!win || win.isDestroyed() || compact) return;
     normalBounds = win.getBounds();
-    store.set('bounds', normalBounds);
+    // 이벤트 안의 예외는 메인 예외라 창을 끌 때마다 Electron 오류 창이 떴다(디스크 꽉 참 · 파일 잠김, 2026-12-15 점검) — 위치는 다음에 다시 쓴다
+    try { store.set('bounds', normalBounds); } catch (e) { console.warn('창 위치 저장 실패', e.message); }
   };
   win.on('moved', saveBounds);
   win.on('resized', saveBounds);
@@ -252,8 +253,15 @@ ipcMain.handle('state:set', (_e, patch) => {
     if (v === undefined) continue;
     if (STATE_KEYS.includes(k)) next[k] = v;
   }
-  if (Object.keys(next).length) store.set(next);
+  // 쓰기 실패(디스크 꽉 참 · 파일 잠김)는 렌더러가 알린다 — 전에는 거절된 약속을 아무도 받지 않아 저장된 것처럼 보였다(2026-12-15 점검)
+  try {
+    if (Object.keys(next).length) store.set(next);
+  } catch (e) {
+    console.warn('설정 저장 실패', e.message);
+    return { ok: false, error: e.message };
+  }
   if ('alwaysOnTop' in next) applyOnTop();
+  return { ok: true };
 });
 
 // ---- 설정 백업 · 복원 -----------------------------------------------------------
@@ -2162,6 +2170,13 @@ async function withNaverExtended(code, series, now, week = false) {
   const bars = series.times.map((t, i) => ({ time: t, open: series.opens[i], high: series.highs[i],
     low: series.lows[i], close: series.closes[i], volume: series.volumes[i], ext: null }));
   const taken = new Set(bars.map((b) => b.time));
+  // 1W 는 15:40~15:59 애프터가 30분 칸으로 15:30 에 묶여 정규장 종가 봉(15:30)과 겹친다 — 버리면 애프터가 날마다 16:00 부터였다
+  // (2026-12-15 점검). 겹친 봉은 다음 칸(16:00)에 합친다
+  if (week) {
+    const moved = [];
+    for (const b of ext) pushBar(moved, taken.has(b.time) ? { ...b, time: b.time + STEP_30M } : b);
+    ext = moved;
+  }
   return toSeries([...bars, ...ext.filter((b) => !taken.has(b.time))]
     .filter((b) => days.includes(kstDay(b.time)))
     .sort((a, b) => a.time - b.time));

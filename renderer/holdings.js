@@ -7,9 +7,10 @@ function parseAmount(text) {
   return s === '' ? NaN : Number(s);
 }
 
-// 입력 칸에 다시 넣을 글자 — 천 단위 쉼표, 소수는 있는 만큼(해외 평단가 182.35 · 소수 주 0.5).
+// 입력 칸에 다시 넣을 글자 — 천 단위 쉼표, 소수는 있는 만큼(해외 평단가 182.35 · 소수 주 0.5). 8자리까지 — 4자리였을 때
+// 소수점 주식 0.123456주가 칸을 벗어나며 0.1235 가 되어 그대로 저장됐다(2026-12-15 점검, 증권사는 6자리까지 준다)
 function amountText(v) {
-  return v.toLocaleString('en-US', { maximumFractionDigits: 4 });
+  return v.toLocaleString('en-US', { maximumFractionDigits: 8 });
 }
 
 // 평단가 칸 이름 — 미국 종목은 달러로 넣는다(원화로 넣으면 손익이 엉뚱하다). 시세 전에도 맞게 통화(curOf) 대신 종목 코드로

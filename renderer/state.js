@@ -522,6 +522,8 @@ let marketOpen = true;
 // 그 가격으로 판정하지 않는다 — 가 다음 갱신의 "직전 가격" 이 되어 같은 통과를 두 번
 // 알리거나(100,500 → 지연 99,800 → 100,600) 놓친다(99,900 → 지연 100,200 → 100,300).
 const alertBase = {};
+// 실시간 가격이 한 번이라도 온 종목 — 이 종목의 대체 가격(야후)은 판정도 기준도 되지 않는다(checkAlerts, 2026-12-15 점검)
+const alertLive = new Set();
 const SESSION_TEXT = {
   regular: '정규장', pre: '프리마켓', after: '애프터마켓', closed: '장마감', unknown: '확인중',
 };

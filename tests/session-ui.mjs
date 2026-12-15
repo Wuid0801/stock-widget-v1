@@ -1471,6 +1471,12 @@ await test('indicators: period badge adds the excess return over the index, with
   run("state.selected = '^T10Y2Y'; renderPeriod(-0.5, -0.4);");
   assert.equal(el().innerHTML, '1M +10.0bp', el().innerHTML);
   assert.equal(el().style.color, '#e24b4a');
+  // bp 는 나누지 않는다 — 첫 값이 0.00 이어도 배지가 있다(2026-12-15 점검 전에는 숨었다). 가격은 0 으로 나눌 수 없어 숨긴다
+  run('renderPeriod(0, 0.05);');
+  assert.equal(el().hidden, false, '금리차 첫 값 0');
+  assert.equal(el().innerHTML, '1M +5.0bp', el().innerHTML);
+  run("state.selected = '005930.KS'; renderPeriod(0, 101);");
+  assert.equal(el().hidden, true, '가격 첫 값 0 은 숨긴다');
   run("state.selected = '005930.KS'; state.timeframe = '1D'; renderPeriod(100, 101, { name: '코스피', pct: 1 });");
   assert.equal(el().hidden, true, '1D 는 기간 배지가 없다');
 });
@@ -2776,6 +2782,7 @@ await test('indicators: the comparison line is a dashed line on the price axis w
 // 첫 봉은 기준이 없다. 빈 종가(null)는 건너뛴다.
 await test('tooltip: change is measured from the previous close — 1D prev close, 1W that day\'s previous daily close, daily bars the bar before', () => {
   const { run } = harness([]);
+  run(formatting); // curOf — 금리(%)는 기준을 다르게 고른다
   const day = (d, h = 0) => Date.parse(`2026-10-${d}T${String(h).padStart(2, '0')}:00:00Z`);
   run(`quotes['005930.KS'] = { prevClose: 100,
     daily: { times: [${day(12)}, ${day(13)}, ${day(14)}, ${day(15)}], closes: [90, null, 95, 99] } };`);
@@ -2796,6 +2803,13 @@ await test('tooltip: change is measured from the previous close — 1D prev clos
   run("quotes['005930.KS'] = { price: 101 };");
   assert.deepEqual(bases('1D', [day(16, 1)], [101]), [null], '전일 종가가 없으면 없음');
   assert.deepEqual(bases('1M', [day(14), day(15)], [95, 101]), [null, 95], '일봉이 없으면 첫 봉은 없음');
+  // 금리(%)는 0 · 음수도 기준이다 — 양수만 쓰면 음수가 이어진 장단기 금리차가 몇 달 전 양수 날과 견줘졌다(2026-12-15 점검).
+  // 0.10 → -0.02 → -0.05 → 0.03 은 -12 · -3 · +8bp 여야 한다(전에는 기준이 0.10 에 머물러 -12 · -15 · -7bp)
+  run(`quotes['^T10Y2Y'] = { daily: { times: [${day(12)}, ${day(13)}], closes: [-0.1, 0.2] } };`);
+  const curve = (tf, times, closes) => JSON.parse(run(`state.timeframe = '${tf}';
+    JSON.stringify(tipBases('^T10Y2Y', ${JSON.stringify(times)}, ${JSON.stringify(closes)}))`));
+  assert.deepEqual(curve('1M', [day(14), day(15), day(16), day(19)], [0.1, -0.02, -0.05, 0.03]), [0.2, 0.1, -0.02, -0.05], '금리차는 음수도 앞 봉');
+  assert.deepEqual(curve('1W', [day(13, 1)], [0.2]), [-0.1], '1W 앞 거래일 종가도 음수 그대로');
 });
 
 await test('tooltip: the price line carries its change in the up/down colour, with open · range · volume below it', () => {
@@ -3359,6 +3373,28 @@ await test('a Naver fallback price in between neither repeats nor swallows a tar
   assert.equal(b.notifications.length, 1, '99,900 → 100,300 between live prices crosses — the delayed 100,200 must not hide it');
 });
 
+// 미국 종목의 실시간은 프리 · 애프터 가격이라, 네이버가 한 번 실패해 받은 야후 정규장 가격과 오가면 같은 목표가를 다시 지난 것처럼
+// 울렸다(애프터 $201 → 야후 $199 → $201, 2026-12-15 점검). 실시간이 오던 종목은 대체 가격을 건너뛰고, 네이버에 없는 종목은 대체 가격끼리 견준다.
+await test('US stock: a Yahoo regular price between after-hours prices does not repeat the alert; a Yahoo-only stock still alerts', async () => {
+  const usLive = (price) => ({ price, currency: 'USD', live: true, session: 'after', isTrading: true });
+  const usFallback = (price) => ({ price, currency: 'USD', live: false, session: 'unknown', isTrading: null });
+  const nv = { symbol: 'NVDA', name: '엔비디아' };
+  const a = alertRun([nv], { NVDA: { up: 200 } });
+  await a.refresh({ NVDA: usLive(199) });
+  await a.refresh({ NVDA: usLive(201) });
+  assert.equal(a.notifications.length, 1, '199 → 201 crosses once');
+  await a.refresh({ NVDA: usFallback(199) }); // 네이버 실패 — 야후 정규장 가격
+  await a.refresh({ NVDA: usLive(201) });
+  assert.equal(a.notifications.length, 1, 'the Yahoo price is not a new starting point');
+  await a.refresh({ NVDA: usFallback(205) });
+  assert.equal(a.notifications.length, 1, 'nor a crossing of its own');
+
+  const b = alertRun([nv], { NVDA: { up: 200 } });
+  await b.refresh({ NVDA: usFallback(199) });
+  await b.refresh({ NVDA: usFallback(201) });
+  assert.equal(b.notifications.length, 1, 'a stock Naver does not cover still alerts from Yahoo prices');
+});
+
 // 알림이 꺼져 있거나 목표가가 없던 동안에도 기준 가격은 따라간다 — 켜거나 목표가를 넣은
 // 직후의 갱신이 그 전에 이미 지나간 통과를 뒤늦게 알리면 안 된다.
 await test('turning alerts on, or adding a target, does not report a crossing that happened before', async () => {
@@ -3495,16 +3531,38 @@ await test('dailyFor: a symbol that never loads does not freeze the other symbol
 // 저장된 설정을 읽기 전에는 save() 가 아무것도 보내지 않는다 — 버튼 · 숫자 키는 읽기 전부터 살아 있어, 설정을 못 읽은 날(파일이 잠김)
 // 빈 관심종목이 저장된 것을 덮을 수 있었다(2026-11-27 점검). init 이 다듬은 뒤에 켠다.
 await test('save sends nothing until init has loaded the saved state', () => {
-  const { c, run } = harness([]);
+  const { c, run } = harness(['saved']);
   const sent = [];
-  c.api.setState = (st) => { sent.push(st); return true; };
-  run(source.match(/^const save = [\s\S]*?\n\}\);/m)[0]);
+  c.api.setState = async (st) => { sent.push(st); return { ok: true }; };
+  run(source.match(/^const save = [\s\S]*?\n\}\)\.then\(saved\);/m)[0]);
+  run(source.match(/^let saveFailed = .*$/m)[0]);
   run('stateLoaded = false; save();');
   assert.equal(sent.length, 0, '읽기 전에는 보내지 않는다');
   run('stateLoaded = true; save();');
   assert.equal(sent.length, 1);
   assert.deepEqual([...sent[0].watchlist].map((i) => i.symbol), ['005930.KS', '000660.KS']);
   assert.match(source, /state\.timeframe = validTimeframe\(state\.timeframe\);\r?\n\s*stateLoaded = true;/, 'init 이 설정을 다듬은 뒤에 켠다');
+});
+
+// 설정 파일 쓰기가 실패하면(디스크 꽉 참 · 파일 잠김) main 이 { ok: false } 를 준다 — 전에는 거절된 약속을 아무도 받지 않아 저장된 것처럼
+// 보였다(2026-12-15 점검). Windows 알림은 한 번만(↑↓ 를 누르고 있으면 초당 30번 저장한다), 다시 저장되면 다음 실패를 또 알린다.
+await test('save: a failed settings write is reported once until a save succeeds again', async () => {
+  const { c, run, notifications } = harness(['saved']);
+  let reply = { ok: false, error: 'EBUSY: resource busy or locked' };
+  c.api.setState = async () => reply;
+  run(source.match(/^const save = [\s\S]*?\n\}\)\.then\(saved\);/m)[0]);
+  run(source.match(/^let saveFailed = .*$/m)[0]);
+  run('stateLoaded = true;');
+  await run('save()');
+  await run('save()');
+  assert.equal(notifications.length, 1, '이어진 실패는 한 번만');
+  assert.equal(notifications[0].title, '설정을 저장하지 못했습니다');
+  assert.match(notifications[0].body, /EBUSY[\s\S]*다시 켜면 사라질 수 있습니다/);
+  reply = { ok: true };
+  await run('save()');
+  reply = { ok: false, error: 'ENOSPC' };
+  await run('save()');
+  assert.equal(notifications.length, 2, '저장된 뒤의 실패는 다시 알린다');
 });
 
 await test('addSymbol: repeated clicks while the lookup is pending add the symbol once', async () => {
@@ -5615,6 +5673,8 @@ await test('holdings: amounts accept commas; both quantity and average price mus
   assert.equal(c.amountText(206000), '206,000');
   assert.equal(c.amountText(182.35), '182.35');
   assert.equal(c.amountText(0.5), '0.5');
+  // 소수점 주식은 증권사가 6자리까지 준다 — 4자리였을 때 0.123456주가 칸을 벗어나며 0.1235 로 저장됐다(2026-12-15 점검)
+  assert.equal(c.amountText(0.123456), '0.123456');
 });
 
 await test('holdings: list row shows quantity and my return only for held stocks', () => {

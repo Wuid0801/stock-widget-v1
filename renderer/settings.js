@@ -391,6 +391,11 @@ function checkAlerts() {
     // 세션 정보가 전혀 없는 기존 가격 전용 테스트/호출은 그대로 지원한다.
     const hasSession = q.isTrading !== undefined || q.session !== undefined || q.open !== undefined;
     if (isDomestic(item.symbol) && hasSession && tradingState(q) !== true) continue;
+    // 미국 종목의 실시간은 프리 · 애프터 가격이라, 네이버가 한 번 실패해 받은 야후 정규장 가격과 오가면 같은 목표가를 다시 지난 것처럼
+    // 울렸다(애프터 $201 → 야후 $199 → $201, 2026-12-15 점검). 실시간이 오던 종목이면 대체 가격은 건너뛴다 — 네이버에 없는 종목만
+    // 대체 가격끼리 견준다. 네이버가 오래 막히면 그동안은 울리지 않는다(국내가 장 밖 가격을 건너뛰는 것과 같다).
+    if (q.live === true) alertLive.add(item.symbol);
+    else if (q.live === false && alertLive.has(item.symbol)) continue;
 
     // 판정한 가격만 다음 기준이 된다. 알림이 꺼져 있거나 목표가가 없어도 기준은 따라가야
     // 켜거나 목표가를 넣은 직후에 지난 통과를 뒤늦게 알리지 않는다.

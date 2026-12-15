@@ -4,11 +4,12 @@
 // rel(지수 대비, 보조 지표)이 있으면 종목 수익률에서 같은 기간 지수 수익률을 뺀 초과 수익(%p)을 붙인다.
 function renderPeriod(first, last, rel = null) {
   const el = document.getElementById('period');
-  if (state.timeframe === '1D' || !first || last == null) { el.hidden = true; return; }
+  // 금리(%)는 bp — 4.2% → 4.0% 를 -4.76% 로 쓰면 수익률처럼 읽히고, 음수인 금리차는 부호까지 뒤집혔다(2026-11-27 점검).
+  // bp 는 나누지 않아 첫 값이 0(금리차 0.00)이어도 보인다
+  const bp = curOf(state.selected) === '%';
+  if (state.timeframe === '1D' || first == null || (!bp && !first) || last == null) { el.hidden = true; return; }
 
   const pct = ((last - first) / first) * 100;
-  // 금리(%)는 bp — 4.2% → 4.0% 를 -4.76% 로 쓰면 수익률처럼 읽히고, 음수인 금리차는 부호까지 뒤집혔다(2026-11-27 점검)
-  const bp = curOf(state.selected) === '%';
   const color = plColor(bp ? last - first : pct);
   el.hidden = false;
   // 글자는 숫자와 고정된 기간 이름뿐이라 innerHTML 로 써도 된다
@@ -572,7 +573,7 @@ function drawChart(arg) {
   } = arg;
   const color = up ? UP : DOWN;
   // 툴팁 가격 옆 등락률(%) — 금리(%)는 bp(%포인트 차, 기간 배지와 같은 단위). 기준(tipBases, loadChart 가 만든다)이 없으면 null
-  const tipPct = (i, y) => { const b = tipBases && tipBases[i]; return b > 0 && y != null ? (cur === '%' ? y - b : ((y - b) / b) * 100) : null; };
+  const tipPct = (i, y) => { const b = tipBases && tipBases[i]; return (cur === '%' ? b != null : b > 0) && y != null ? (cur === '%' ? y - b : ((y - b) / b) * 100) : null; };
   // 빠진 시가는 main.js 와 pad 가 종가로 채운다(그 봉은 회색 십자). opens 를 아예 안
   // 넘기는 호출만 라인으로 그린다.
   // 확대 구간(1D · 1W · 3M · 1Y · 3Y). 날짜(분봉은 5분 · 30분 칸)로 기억해 둔 것을 지금 봉 번호로 바꾼다 — 구간이

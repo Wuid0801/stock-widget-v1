@@ -376,19 +376,21 @@ function prevDayRange(symbol, times) {
 // 날짜(시장 날짜 — 국내 프리 · 미국 겨울 애프터 봉이 UTC 로 하루 밀린다)의 앞 거래일 종가(일봉) — 바로 앞 30분봉과
 // 견주면 0.1% 남짓의 잡음이다. 일봉 ·
 // 월봉은 앞 봉 종가(그날 · 그달 등락률)이고, 일봉의 첫 봉은 일봉에서 그 앞 거래일 종가. 빈 종가는 건너뛰고, 없으면 null.
+// 금리(%)는 0 · 음수도 값이다 — 0 보다 큰 것만 쓰면 장단기 금리차가 음수인 날들이 몇 달 전 양수 날과 견줘졌다(2026-12-15 점검)
 function tipBases(symbol, times, closes) {
   const q = quotes[symbol];
-  if (state.timeframe === '1D') return times.map(() => (q && q.prevClose > 0 ? q.prevClose : null));
+  const ok = curOf(symbol) === '%' ? (v) => Number.isFinite(v) : (v) => v > 0;
+  if (state.timeframe === '1D') return times.map(() => (q && ok(q.prevClose) ? q.prevClose : null));
   const d = q && q.daily;
   const dayOf = (t) => marketDay(t, symbol);
   let j = 0; let last = null;
   const before = (t) => { // t 의 날짜 앞의 마지막 일봉 종가 — times 는 오름차순이라 앞으로만 간다
-    while (d && j < d.times.length && dayOf(d.times[j]) < dayOf(t)) { if (d.closes[j] > 0) last = d.closes[j]; j++; }
+    while (d && j < d.times.length && dayOf(d.times[j]) < dayOf(t)) { if (ok(d.closes[j])) last = d.closes[j]; j++; }
     return last;
   };
   if (state.timeframe === '1W') return times.map(before);
   let prev = times.length && state.timeframe !== '전체' ? before(times[0]) : null;
-  return closes.map((c) => { const b = prev; if (c > 0) prev = c; return b; });
+  return closes.map((c) => { const b = prev; if (ok(c)) prev = c; return b; });
 }
 
 // 차트 시각(times)에 맞춰 일봉 이동평균을 끌어온다. 일봉이 아닌 타임프레임은 대상 아님.
